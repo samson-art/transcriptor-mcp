@@ -32,14 +32,14 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('ui/check-bundles.mjs', () => {
   it('checks one bundle for each app folder in ui/', () => {
-    expect(apps).toEqual(['search', 'transcript', 'video-frame', 'video-info']);
+    expect(apps).toEqual(['search', 'subtitle-file', 'transcript', 'video-frame', 'video-info']);
   });
 
   it('passes valid bundles', () => {
     const result = run();
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      'Widget bundles parse: search.html, transcript.html, video-frame.html, video-info.html'
+      'Widget bundles parse: search.html, subtitle-file.html, transcript.html, video-frame.html, video-info.html'
     );
   });
 

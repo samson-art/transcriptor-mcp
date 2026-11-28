@@ -609,7 +609,7 @@ describe('mcp-core tools', () => {
     it('should have both source series of every tool before its first call (#115)', async () => {
       const server = createMcpServer() as any;
       const tools = [...(server.tools as Map<string, unknown>).keys()];
-      expect(tools).toHaveLength(8);
+      expect(tools).toHaveLength(9);
       const series = (await mcpToolCallsTotal.get()).values.map(
         (v) => `${v.labels.tool}/${v.labels.source}`
       );
@@ -841,7 +841,7 @@ describe('mcp-core tools', () => {
       const reads = (registerAppResource as jest.Mock).mock.calls.map(
         (call) => call[4] as () => Promise<unknown>
       );
-      expect(reads).toHaveLength(4);
+      expect(reads).toHaveLength(5);
 
       for (const read of reads) {
         await expect(read()).rejects.toThrow(new Error(UNEXPECTED_ERROR_MESSAGE));
@@ -859,7 +859,7 @@ describe('mcp-core tools', () => {
       const reads = (registerAppResource as jest.Mock).mock.calls.map(
         (call) => call[4] as ReadResource
       );
-      expect(reads).toHaveLength(4);
+      expect(reads).toHaveLength(5);
 
       for (const read of reads) {
         const { contents } = await read();

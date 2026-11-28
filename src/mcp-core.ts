@@ -71,6 +71,7 @@ const TOOL_GET_VIDEO_CHAPTERS = 'get_video_chapters';
 const TOOL_GET_VIDEO_FRAME = 'get_video_frame';
 const TOOL_GET_PLAYLIST_TRANSCRIPTS = 'get_playlist_transcripts';
 const TOOL_SEARCH_VIDEOS = 'search_videos';
+const TOOL_OPEN_SUBTITLE_FILE = 'open_subtitle_file';
 
 // At import, so both source series of every tool are in the first scrape (#115).
 primeMcpToolCalls([
@@ -82,12 +83,21 @@ primeMcpToolCalls([
   TOOL_GET_VIDEO_FRAME,
   TOOL_GET_PLAYLIST_TRANSCRIPTS,
   TOOL_SEARCH_VIDEOS,
+  TOOL_OPEN_SUBTITLE_FILE,
 ]);
 
 const SEARCH_UI_URI = 'ui://search-videos/app.html';
 const TRANSCRIPT_UI_URI = 'ui://get-transcript/app.html';
 const VIDEO_INFO_UI_URI = 'ui://get-video-info/app.html';
 const VIDEO_FRAME_UI_URI = 'ui://get-video-frame/app.html';
+const SUBTITLE_FILE_UI_URI = 'ui://open-subtitle-file/app.html';
+
+/** A subtitle sheet: the icon that ChatGPT shows for open_subtitle_file. Inline, so no host. */
+const SUBTITLE_FILE_ICON = `data:image/svg+xml;base64,${Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2563eb" ' +
+    'stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/>' +
+    '<path d="M7 11h4M13 11h4M7 15h6M15 15h2"/></svg>'
+).toString('base64')}`;
 
 /**
  * Where yt-dlp's `thumbnail` URLs point, so the widgets may show them. Surveyed on
@@ -347,12 +357,15 @@ const playlistTranscriptsInputSchema = z.object({
     .string()
     .optional()
     .describe('yt-dlp -I spec: "1:5", "1,3,7", "-1" for last, "1:10:2" for every 2nd'),
+  // Each video costs one caption request from the quota of the server's IP, and a limit there
+  // stops captions for every caller (ADR 002, #132).
   maxItems: z
     .number()
     .int()
     .min(1)
-    .optional()
-    .describe('Max number of videos to fetch (yt-dlp --max-downloads)'),
+    .max(20)
+    .default(10)
+    .describe('Max number of videos to fetch: 1 to 20 (default 10)'),
 });
 
 const playlistTranscriptsOutputSchema = z.object({
@@ -404,7 +417,7 @@ const searchVideosOutputSchema = z.object({
 type TextContent = { type: 'text'; text: string };
 type ImageContent = { type: 'image'; data: string; mimeType: string };
 type ToolContent = TextContent | ImageContent;
-type ToolSuccessResult = { content: ToolContent[]; structuredContent: Record<string, unknown> };
+type ToolSuccessResult = { content: ToolContent[]; structuredContent?: Record<string, unknown> };
 type ToolErrorResult = { content: TextContent[]; isError: true };
 type ToolResult = ToolSuccessResult | ToolErrorResult;
 
@@ -1145,6 +1158,48 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
     url: z.string().min(1).describe('Video URL or YouTube video ID'),
   };
 
+  /**
+   * The viewer for a local .srt or .vtt file in the ChatGPT desktop app (#76). The host calls
+   * this tool when the user opens such a file, and the widget reads the file from the host with
+   * resources/read on `file.resourceUri`. ChatGPT answers that read itself, so the file never
+   * reaches this server. Only the widget calls the tool: the model gets nothing from it.
+   */
+  registerAppTool(
+    server,
+    TOOL_OPEN_SUBTITLE_FILE,
+    {
+      title: 'Open subtitle file',
+      description:
+        'Show a local .srt or .vtt file as timed, searchable subtitles. The ChatGPT desktop app calls this when the user opens such a file. Do not call it yourself: to get subtitles of a video, use get_raw_subtitles.',
+      inputSchema: {
+        file: z.object({
+          name: z.string().min(1),
+          resourceUri: z.string().min(1),
+        }),
+      },
+      annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+        destructiveHint: false,
+      },
+      // The ext-apps 2.0.4 config type has no `icons`, but registerAppTool hands the whole
+      // config to registerTool, which lists it. A spread skips the check for unknown keys.
+      ...{ icons: [{ src: SUBTITLE_FILE_ICON, mimeType: 'image/svg+xml', sizes: ['any'] }] },
+      _meta: {
+        ui: { resourceUri: SUBTITLE_FILE_UI_URI, visibility: ['app'] },
+        'openai/outputTemplate': SUBTITLE_FILE_UI_URI,
+        'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.srt', '.vtt'] }] },
+      },
+    },
+    // The log line reads only url, type and lang, so the file name and URI stay out of it.
+    // ChatGPT sends no widget mark in _meta, so these calls count as source=model.
+    async (args: { file: { name: string; resourceUri: string } }, ctx) =>
+      withToolErrorHandling(TOOL_OPEN_SUBTITLE_FILE, log, { args, ctx }, () =>
+        Promise.resolve({ content: [textContent('Showing the subtitle file.')] })
+      )
+  );
+
   server.registerPrompt(
     'get_transcript_for_video',
     {
@@ -1316,6 +1371,33 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
             _meta: {
               ...WIDGET_CSP_META,
               'openai/widgetDescription': 'Captured video frame with timestamp controls',
+            },
+          },
+        ],
+      };
+    })
+  );
+
+  registerAppResource(
+    server,
+    'open-subtitle-file-ui',
+    SUBTITLE_FILE_UI_URI,
+    {
+      title: 'Subtitle File UI',
+      description: 'Searchable timed subtitles of a local .srt or .vtt file',
+      mimeType: RESOURCE_MIME_TYPE,
+    },
+    withResourceErrorHandling(log, SUBTITLE_FILE_UI_URI, async () => {
+      const html = await readCachedUiHtml('subtitle-file.html');
+      return {
+        contents: [
+          {
+            uri: SUBTITLE_FILE_UI_URI,
+            mimeType: RESOURCE_MIME_TYPE,
+            text: html,
+            _meta: {
+              ...WIDGET_CSP_META,
+              'openai/widgetDescription': 'Searchable timed subtitles of a local .srt or .vtt file',
             },
           },
         ],

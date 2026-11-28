@@ -39,6 +39,8 @@ const EXPECTED_TOOLS = [
   'get_video_frame',
   'get_playlist_transcripts',
   'search_videos',
+  // App only: ChatGPT desktop opens a local .srt or .vtt file in it (#76).
+  'open_subtitle_file',
 ];
 
 export function buildMcpImageRef(): string {

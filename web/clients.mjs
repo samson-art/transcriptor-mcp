@@ -170,4 +170,5 @@ export const tools = [
   { name: 'get_video_frame', ask: 'Show me the screen at 4:12', desc: 'a single still frame at any timecode (jpeg or png)' },
   { name: 'get_playlist_transcripts', ask: 'Get English transcripts for the first 5 videos in this playlist', desc: 'transcripts for a selection of playlist videos' },
   { name: 'search_videos', ask: 'Find recent videos about X', desc: 'YouTube search with date filters' },
+  { name: 'open_subtitle_file', ask: 'Open a .srt or .vtt file in the ChatGPT desktop app', desc: 'app only, the model does not call it: shows a local subtitle file as timed, searchable cues' },
 ];
