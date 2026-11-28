@@ -1,12 +1,13 @@
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import type { Cue } from './types.js';
 
-const TIMESTAMP_RE = /^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})$/;
+// WebVTT may leave out the hours (`01:02.500`). Files from editors do (#76).
+const TIMESTAMP_RE = /^(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{1,3})$/;
 
 export function parseTimestampToSeconds(timestamp: string): number | null {
   const match = TIMESTAMP_RE.exec(timestamp.trim());
   if (!match) return null;
-  const h = Number.parseInt(match[1], 10);
+  const h = Number.parseInt(match[1] ?? '0', 10);
   const m = Number.parseInt(match[2], 10);
   const s = Number.parseInt(match[3], 10);
   const ms = Number.parseInt(match[4].padEnd(3, '0'), 10);

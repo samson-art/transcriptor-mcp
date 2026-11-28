@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The new tool `open_subtitle_file` shows a local `.srt` or `.vtt` file in the ChatGPT desktop app as timed, searchable cues (#76). When a user opens such a file, ChatGPT calls the tool, and the new widget reads the file from ChatGPT. The file does not go to the server, and the call makes no request to a platform. The model cannot call the tool (`visibility: ["app"]`), and the log line of the call holds neither the file name nor its URI. The ChatGPT web and mobile apps do not open files in apps. A file without cues that the widget can read shows a text that says what to check.
+- The widgets now read WebVTT times without hours, such as `01:02.500`. Before this, they dropped such cues.
+
 - `TRUST_PROXY` names the proxies that the REST API trusts for `X-Forwarded-For` (#133). The value is a comma-separated list of addresses and CIDRs, or `true`. The REST API does not start with a number of hops or with a value it cannot read: fastify 5.12 trusts no proxy for a number of hops. Then `RATE_LIMIT_MAX` counts each client address. Before this, behind a reverse proxy, all callers shared the one bucket of the proxy address. If `TRUST_PROXY` is not set, the REST API ignores `X-Forwarded-For`, as before. Use the addresses of your proxies. With `true`, the first address in `X-Forwarded-For` counts. Most proxies add to the header that the caller sent, so a caller could then send any address and get a new bucket for each one.
 
 ### Changed

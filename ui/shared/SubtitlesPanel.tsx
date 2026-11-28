@@ -20,7 +20,8 @@ type SubtitlesPanelProps = {
   /** Opens the links of `errorMessage` through the host. */
   app?: App | null;
   video: VideoMeta;
-  onOpenAtTime: (seconds: number) => void;
+  /** Without it, a cue's time is plain text: a local file has no page to open (#76). */
+  onOpenAtTime?: (seconds: number) => void;
   onLoadSubtitles?: () => void;
   onLoadMore?: () => void;
   isTruncated?: boolean;
@@ -165,14 +166,18 @@ export function SubtitlesPanel({
                     ...(subtitleSearch.trim() && !isMatch ? styles.cueItemDimmed : {}),
                   }}
                 >
-                  <button
-                    type="button"
-                    style={styles.cueTime}
-                    onClick={() => onOpenAtTime(cue.start)}
-                    title={`Open at ${formatCueTime(cue.start)}`}
-                  >
-                    {formatCueTime(cue.start)}
-                  </button>
+                  {onOpenAtTime ? (
+                    <button
+                      type="button"
+                      style={styles.cueTime}
+                      onClick={() => onOpenAtTime(cue.start)}
+                      title={`Open at ${formatCueTime(cue.start)}`}
+                    >
+                      {formatCueTime(cue.start)}
+                    </button>
+                  ) : (
+                    <span style={styles.cueTime}>{formatCueTime(cue.start)}</span>
+                  )}
                   <span style={styles.cueText}>{highlightCueText(cue.text, subtitleSearch)}</span>
                 </li>
               );

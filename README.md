@@ -159,13 +159,19 @@ Input:
 
 Response: `results`. Each item has `videoId`, `title`, `url`, `duration`, `uploader`, `viewCount`, and `thumbnail`.
 
+#### `open_subtitle_file` (app only)
+
+The ChatGPT desktop app calls this tool when you open a local `.srt` or `.vtt` file. The model cannot call it. The widget shows the cues with their times and a search field. ChatGPT reads the file for the widget, so the file does not go to the server, and the server makes no request to a platform. The ChatGPT web and mobile apps do not open files in apps.
+
+Input: `file.name` and `file.resourceUri`, which the host sends.
+
 </details>
 
 ---
 
 ## 📺 Widgets
 
-Four tools have an interactive interface: `get_transcript`, `get_video_info`, `get_video_frame`, and `search_videos`. Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) and the ChatGPT Apps SDK show this interface in the chat. Other clients get the same data as text and JSON.
+Five tools have an interactive interface: `get_transcript`, `get_video_info`, `get_video_frame`, `search_videos`, and `open_subtitle_file` (a local subtitle file in the ChatGPT desktop app). Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) and the ChatGPT Apps SDK show this interface in the chat. Other clients get the same data as text and JSON.
 
 <table>
   <tr>

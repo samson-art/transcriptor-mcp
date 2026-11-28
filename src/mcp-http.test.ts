@@ -117,11 +117,11 @@ afterAll(async () => {
 });
 
 // A fresh app whose warn and error lines land in `lines`, as pino writes them.
-function appWithLogLines() {
+function appWithLogLines(level = 'warn') {
   const lines: Array<Record<string, unknown>> = [];
   const local = buildMcpHttpApp({
     loggerInstance: pino(
-      { level: 'warn' },
+      { level },
       { write: (line: string) => lines.push(JSON.parse(line)) }
     ) as FastifyBaseLogger,
   });
@@ -156,6 +156,7 @@ describe('POST /mcp', () => {
         'get_video_frame',
         'get_playlist_transcripts',
         'search_videos',
+        'open_subtitle_file',
       ])
     );
   });
@@ -187,11 +188,12 @@ describe('POST /mcp', () => {
     const body = await readMcpBody(await postMcp({ jsonrpc: '2.0', id: 4, method: 'tools/list' }));
     const tools: Array<{ inputSchema: AnySchemaObject; outputSchema: AnySchemaObject }> =
       body.result?.tools ?? [];
-    expect(tools).toHaveLength(8);
+    expect(tools).toHaveLength(9);
     const ajv = new Ajv2020();
     for (const tool of tools) {
       expect(() => ajv.compile(tool.inputSchema)).not.toThrow();
-      expect(() => ajv.compile(tool.outputSchema)).not.toThrow();
+      // open_subtitle_file returns only a line of text, so it has no output schema.
+      if (tool.outputSchema) expect(() => ajv.compile(tool.outputSchema)).not.toThrow();
     }
   });
 
@@ -757,5 +759,59 @@ describe('Origin rule (#82)', () => {
       expect(lines).toEqual([expect.objectContaining({ entryPosition: 2 })]);
       expect(lines[0].msg).not.toContain('refuses every Origin');
     });
+  });
+});
+
+// ChatGPT desktop opens a local .srt or .vtt file in this tool's widget (#76). The widget reads
+// the file from the host, so the server gets only the name and an opaque URI.
+describe('open_subtitle_file', () => {
+  const file = { name: 'Secret talk.srt', resourceUri: 'host-resource://private-file-42' };
+
+  it('is an app-only file entrypoint for .srt and .vtt', async () => {
+    const body = await readMcpBody(await postMcp({ jsonrpc: '2.0', id: 60, method: 'tools/list' }));
+    const tool = (body.result?.tools ?? []).find(
+      (t: { name: string }) => t.name === 'open_subtitle_file'
+    );
+
+    expect(tool._meta['openai/ui']).toEqual({
+      entrypoints: [{ type: 'file', extensions: ['.srt', '.vtt'] }],
+    });
+    expect(tool._meta.ui.visibility).toEqual(['app']);
+    expect(tool.annotations.readOnlyHint).toBe(true);
+    expect(tool.icons).toEqual([
+      expect.objectContaining({
+        src: expect.stringMatching(/^data:image\/svg\+xml;base64,/),
+        mimeType: 'image/svg+xml',
+      }),
+    ]);
+    expect(tool.inputSchema.required).toEqual(['file']);
+    expect([...tool.inputSchema.properties.file.required].sort()).toEqual(['name', 'resourceUri']);
+  });
+
+  it('runs no process and logs neither the file name nor its URI', async () => {
+    const execFileMock = execFile as unknown as jest.Mock;
+    execFileMock.mockClear();
+    const { local, lines } = appWithLogLines('info');
+    await local.listen({ port: 0, host: '127.0.0.1' });
+    const port = (local.server.address() as AddressInfo).port;
+    let body: JsonRpcBody;
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: MCP_ACCEPT },
+        body: JSON.stringify(toolCallBody(61, 'open_subtitle_file', { file })),
+      });
+      body = await readMcpBody(response);
+    } finally {
+      await local.close();
+    }
+
+    expect(body.result?.isError).toBeFalsy();
+    expect(execFileMock).not.toHaveBeenCalled();
+    const line = lines.find((l) => l.msg === 'MCP tool call' && l.tool === 'open_subtitle_file');
+    expect(line).toMatchObject({ outcome: 'ok' });
+    const all = JSON.stringify(lines);
+    expect(all).not.toContain('Secret talk');
+    expect(all).not.toContain('private-file-42');
   });
 });
