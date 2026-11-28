@@ -370,6 +370,7 @@ describe('tools/call', () => {
       );
 
       expect(body.result?.isError).toBe(true);
+      expect(body.result?.content?.[0]?.text).toMatch(/maxItems/);
       expect(body.result?.content?.[0]?.text).toMatch(/20/);
       expect(execFileMock).not.toHaveBeenCalled();
     });
