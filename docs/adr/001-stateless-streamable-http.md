@@ -22,7 +22,8 @@ The spec says that the server must test the `Origin` header of every incoming co
 - The handler lives at app level, but the factory and `onerror` need the request. An `AsyncLocalStorage` gives them the Fastify logger of the request. So the "MCP tool call" line keeps the `reqId` of the gateway, and it gets `era` (`modern` or `legacy`) from the factory. The share of `legacy` calls is the signal that can end 2025 serving.
 - Modern answers use `responseMode: 'sse'`. The SDK default is one JSON body, which sends nothing until the result, and a proxy with an idle timeout cuts a long call. With `sse`, a comment goes out every 15 s, as in the 2025 leg.
 - The SDK reports refusals and faults to the same `onerror`. Only the HTTP status of the answer tells them apart: a 4xx gets one warn line (status, JSON-RPC code and method, `MCP-Protocol-Version`) and no Sentry event. A 5xx gets an error line and a Sentry event, and the caller gets `UNEXPECTED_ERROR_MESSAGE` with the request id.
-- `handler.close()` runs in the Fastify `preClose` hook, so a shutdown ends the open modern streams before Fastify waits for the connections.
+- `handler.close()` runs in the Fastify `preClose` hook, so a shutdown ends the open modern streams before Fastify waits for the connections. A 2025 call is not ended: it drains up to `SHUTDOWN_TIMEOUT`, as before #85, because its caller still waits for the result.
+- An error that the SDK reports after the answer has started (an open stream) gets an error line and goes to Sentry, because no status is left to tell a refusal from a fault. Status 499 (the client left) gets no refusal line.
 - `GET` and `DELETE /mcp` answer 405. Otherwise the stateless transport opens an SSE stream that never delivers a message.
 - Every error is a JSON-RPC envelope. `/health` and `/metrics` share the port.
 - No authentication and no rate limits in the process. A gateway or reverse proxy in front terminates auth. Edge limits stay at the edge.

@@ -74,7 +74,7 @@ function messageOf(body: unknown): { id: JsonRpcId; method?: string } {
  * What the SDK handler needs of the Fastify request that it serves. The handler lives as long
  * as the app, so the server factory and `onerror` read the request from here.
  */
-type McpExchange = { log: FastifyBaseLogger; error?: Error };
+type McpExchange = { log: FastifyBaseLogger; error?: Error; answered?: boolean };
 const exchange = new AsyncLocalStorage<McpExchange>();
 
 /** A DNS rebinding page never has a loopback origin, so these pass when no list is set. */
@@ -234,10 +234,11 @@ export function buildMcpHttpApp(opts?: BuildMcpHttpAppOptions): FastifyInstance 
       // answer tells them apart, so keep the error for the answer to decide.
       onerror: (error) => {
         const current = exchange.getStore();
-        if (current) {
+        if (current && !current.answered) {
           current.error = error;
         } else {
-          app.log.error({ err: error }, 'MCP handler failed outside a request');
+          // After the answer (an open stream) no status is left to decide, so report it here.
+          (current?.log ?? app.log).error({ err: error }, 'MCP handler failed after the answer');
           Sentry.captureException(error);
         }
       },
@@ -250,48 +251,60 @@ export function buildMcpHttpApp(opts?: BuildMcpHttpAppOptions): FastifyInstance 
     return current;
   }
 
-  const nodeHandler = toNodeHandler({
-    fetch: async (request, options) => {
-      const current = currentExchange();
-      const { id, method } = messageOf(options?.parsedBody);
-      let response: Response;
-      try {
-        response = await handler.fetch(request, options);
-      } catch (err) {
-        current.error = err instanceof Error ? err : new Error(String(err), { cause: err });
-        response = new Response(null, { status: 500 });
-      }
+  const nodeHandler = toNodeHandler(
+    {
+      fetch: async (request, options) => {
+        const current = currentExchange();
+        const { id, method } = messageOf(options?.parsedBody);
+        let response: Response;
+        try {
+          response = await handler.fetch(request, options);
+        } catch (err) {
+          current.error = err instanceof Error ? err : new Error(String(err), { cause: err });
+          response = new Response(null, { status: 500 });
+        }
+        current.answered = true;
 
-      if (response.status >= 500) {
-        const error = current.error ?? new Error(`MCP handler answered ${response.status}`);
-        current.log.error({ err: error }, 'MCP HTTP request failed');
-        Sentry.captureException(error);
-        // The SDK text is not ours, and an error message must not reach the caller.
-        return Response.json(jsonRpcError(JSONRPC_INTERNAL_ERROR, UNEXPECTED_ERROR_MESSAGE, id), {
-          status: 500,
-        });
-      }
-      if (response.status >= 400) {
-        const answer = (await response
-          .clone()
-          .json()
-          .catch(() => undefined)) as { error?: { code?: unknown } } | undefined;
-        current.log.warn(
-          {
-            status: response.status,
-            rpcCode: answer?.error?.code,
-            rpcMethod: method,
-            protocolVersion: request.headers.get('mcp-protocol-version') ?? undefined,
-          },
-          'Refused an MCP request'
-        );
-      }
-      return response;
+        if (response.status >= 500) {
+          const error = current.error ?? new Error(`MCP handler answered ${response.status}`);
+          current.log.error({ err: error }, 'MCP HTTP request failed');
+          Sentry.captureException(error);
+          // The SDK text is not ours, and an error message must not reach the caller.
+          return Response.json(jsonRpcError(JSONRPC_INTERNAL_ERROR, UNEXPECTED_ERROR_MESSAGE, id), {
+            status: 500,
+          });
+        }
+        // 499 is the SDK's mark for a client that left: nobody reads it, and it is no refusal.
+        if (response.status >= 400 && response.status !== 499) {
+          const answer = (await response
+            .clone()
+            .json()
+            .catch(() => undefined)) as { error?: { code?: unknown } } | undefined;
+          current.log.warn(
+            {
+              status: response.status,
+              rpcCode: answer?.error?.code,
+              rpcMethod: method,
+              protocolVersion: request.headers.get('mcp-protocol-version') ?? undefined,
+            },
+            'Refused an MCP request'
+          );
+        }
+        return response;
+      },
     },
-  });
+    {
+      // The adapter answers 500 itself when it cannot build the request.
+      onerror: (error) => {
+        (exchange.getStore()?.log ?? app.log).error({ err: error }, 'MCP HTTP request failed');
+        Sentry.captureException(error);
+      },
+    }
+  );
 
   // preClose and not onClose: Fastify waits for open connections before onClose, and an open
-  // 2026-07-28 stream would hold the shutdown until SHUTDOWN_TIMEOUT.
+  // 2026-07-28 stream would hold the shutdown until SHUTDOWN_TIMEOUT. A 2025 call is not ended
+  // here: it drains up to SHUTDOWN_TIMEOUT, as before #85, because its caller still waits.
   app.addHook('preClose', async () => {
     await handler.close();
   });

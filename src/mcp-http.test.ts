@@ -1053,6 +1053,7 @@ describe('MCP 2026-07-28 (#85)', () => {
   it('sends an SSE comment every 15 s while a tool call runs', async () => {
     const execFileMock = execFile as unknown as jest.Mock;
     let answer: (() => void) | undefined;
+    let cancelReader: (() => void) | undefined;
     execFileMock.mockImplementation(
       (
         _file: string,
@@ -1098,6 +1099,7 @@ describe('MCP 2026-07-28 (#85)', () => {
       const response = await pending;
       expect(response.headers.get('content-type')).toContain('text/event-stream');
       const reader = response.body!.getReader();
+      cancelReader = () => void reader.cancel().catch(() => undefined);
       const decoder = new TextDecoder();
       let text = '';
       const readUntil = async (pattern: RegExp) => {
@@ -1117,7 +1119,61 @@ describe('MCP 2026-07-28 (#85)', () => {
       expect(text).toContain('"resultType":"complete"');
     } finally {
       jest.useRealTimers();
+      cancelReader?.();
+      // clearAllMocks keeps the implementation, and the next tool call would wait forever.
+      execFileMock.mockReset();
     }
+  });
+
+  // An error after the answer goes to Sentry (no status is left to judge it). A client that
+  // leaves a call, and a call that ends well, must not make one.
+  it('sends nothing to Sentry for a finished call or for a client that leaves a call', async () => {
+    const execFileMock = execFile as unknown as jest.Mock;
+    let held = false;
+    execFileMock.mockImplementation(
+      (
+        _file: string,
+        _args: string[],
+        _options: unknown,
+        callback: (e: null, r: object) => void
+      ) => {
+        if (held) callback(null, { stdout: '', stderr: '' });
+        held = true;
+      }
+    );
+    const { local, lines } = appWithLogLines();
+    await local.listen({ port: 0, host: '127.0.0.1' });
+    const url = `http://127.0.0.1:${(local.server.address() as AddressInfo).port}/mcp`;
+    const call = modernBody(54, 'tools/call', {
+      name: 'get_transcript',
+      arguments: { url: 'https://www.facebook.com/watch?v=1', lang: 'en_US' },
+    });
+    const headers = {
+      'content-type': 'application/json',
+      accept: MCP_ACCEPT,
+      ...modernHeaders('tools/call', 'get_transcript'),
+    };
+
+    try {
+      await (await postModern(modernBody(55, 'tools/list'))).text();
+      const leaving = new AbortController();
+      const pending = fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(call),
+        signal: leaving.signal,
+      }).catch(() => undefined);
+      while (!held) await new Promise((resolve) => setImmediate(resolve));
+      leaving.abort();
+      await pending;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      await local.close();
+      execFileMock.mockReset();
+    }
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+    expect(lines.filter((line) => line.msg === 'Refused an MCP request')).toEqual([]);
   });
 
   it.each([
