@@ -938,5 +938,71 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "open_subtitle_file",
+    "title": "Open subtitle file",
+    "description": "Show a local .srt or .vtt file as timed, searchable subtitles. The ChatGPT desktop app calls this when the user opens such a file. Do not call it yourself: to get subtitles of a video, use get_raw_subtitles.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "file": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "resourceUri": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "resourceUri"
+          ]
+        }
+      },
+      "required": [
+        "file"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    },
+    "icons": [
+      {
+        "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjU2M2ViIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHJlY3QgeD0iMyIgeT0iNSIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE0IiByeD0iMiIvPjxwYXRoIGQ9Ik03IDExaDRNMTMgMTFoNE03IDE1aDZNMTUgMTVoMiIvPjwvc3ZnPg==",
+        "mimeType": "image/svg+xml",
+        "sizes": [
+          "any"
+        ]
+      }
+    ],
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://open-subtitle-file/app.html",
+        "visibility": [
+          "app"
+        ]
+      },
+      "openai/outputTemplate": "ui://open-subtitle-file/app.html",
+      "openai/ui": {
+        "entrypoints": [
+          {
+            "type": "file",
+            "extensions": [
+              ".srt",
+              ".vtt"
+            ]
+          }
+        ]
+      }
+    }
   }
 ]

@@ -8,7 +8,8 @@ import { existsSync, renameSync } from 'node:fs';
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
 // Which app to build is selected via the APP env var: `APP=search vite build`.
-// Valid values: "search" | "transcript" | "video-info" | "video-frame". Defaults to "search".
+// Valid values: "search" | "transcript" | "video-info" | "video-frame" | "subtitle-file".
+// Defaults to "search".
 const app = process.env.APP ?? 'search';
 
 // All apps emit into a shared dist/ui directory as single self-contained HTML
