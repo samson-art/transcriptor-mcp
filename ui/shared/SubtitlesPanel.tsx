@@ -176,7 +176,9 @@ export function SubtitlesPanel({
                       {formatCueTime(cue.start)}
                     </button>
                   ) : (
-                    <span style={styles.cueTime}>{formatCueTime(cue.start)}</span>
+                    <span style={{ ...styles.cueTime, ...styles.cueTimePlain }}>
+                      {formatCueTime(cue.start)}
+                    </span>
                   )}
                   <span style={styles.cueText}>{highlightCueText(cue.text, subtitleSearch)}</span>
                 </li>

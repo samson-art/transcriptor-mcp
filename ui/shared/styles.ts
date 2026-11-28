@@ -229,6 +229,12 @@ export const styles: Record<string, CSSProperties> = {
     textDecoration: 'underline',
     textUnderlineOffset: '2px',
   },
+  // A time that opens nothing must not look like a link.
+  cueTimePlain: {
+    color: 'inherit',
+    cursor: 'default',
+    textDecoration: 'none',
+  },
   cueText: {
     flex: 1,
     wordBreak: 'break-word',
