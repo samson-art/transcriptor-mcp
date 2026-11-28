@@ -1142,7 +1142,7 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
     {
       title: 'Open subtitle file',
       description:
-        'Show a local .srt or .vtt file as timed, searchable subtitles. The ChatGPT desktop app calls this when the user opens such a file.',
+        'Show a local .srt or .vtt file as timed, searchable subtitles. The ChatGPT desktop app calls this when the user opens such a file. Do not call it yourself: to get subtitles of a video, use get_raw_subtitles.',
       inputSchema: {
         file: z.object({
           name: z.string().min(1),
@@ -1165,6 +1165,7 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
       },
     },
     // The log line reads only url, type and lang, so the file name and URI stay out of it.
+    // ChatGPT sends no widget mark in _meta, so these calls count as source=model.
     async (args: { file: { name: string; resourceUri: string } }, ctx) =>
       withToolErrorHandling(TOOL_OPEN_SUBTITLE_FILE, log, { args, ctx }, () =>
         Promise.resolve({ content: [textContent('Showing the subtitle file.')] })

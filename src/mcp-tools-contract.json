@@ -941,7 +941,7 @@
   {
     "name": "open_subtitle_file",
     "title": "Open subtitle file",
-    "description": "Show a local .srt or .vtt file as timed, searchable subtitles. The ChatGPT desktop app calls this when the user opens such a file.",
+    "description": "Show a local .srt or .vtt file as timed, searchable subtitles. The ChatGPT desktop app calls this when the user opens such a file. Do not call it yourself: to get subtitles of a video, use get_raw_subtitles.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",

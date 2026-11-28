@@ -69,6 +69,9 @@ export function SubtitlesPanel({
     }, []);
   }, [cues, subtitleSearch]);
 
+  // A local file comes in whole (#76): includes() per cue made each keystroke O(cues × matches).
+  const matchingCueSet = useMemo(() => new Set(matchingCueIndices), [matchingCueIndices]);
+
   useEffect(() => {
     setActiveMatchIndex(0);
   }, [subtitleSearch, video.videoId]);
@@ -149,7 +152,7 @@ export function SubtitlesPanel({
         {status === 'ready' && (
           <ul style={styles.cuesList}>
             {cues.map((cue, index) => {
-              const isMatch = matchingCueIndices.includes(index);
+              const isMatch = matchingCueSet.has(index);
               const isActiveMatch =
                 isMatch &&
                 matchingCueIndices[activeMatchIndex % matchingCueIndices.length] === index;

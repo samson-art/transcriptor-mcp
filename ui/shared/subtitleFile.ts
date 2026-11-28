@@ -2,6 +2,9 @@ import type { ReadResourceResult } from '@modelcontextprotocol/client';
 import { parseTimedSubtitles } from './subtitles.js';
 import type { Cue } from './types.js';
 
+export const FILE_NOT_UTF8_MESSAGE =
+  'This file is not in UTF-8, so the viewer cannot read its text. Save it as UTF-8 and open it again.';
+
 export const FILE_NOT_READABLE_MESSAGE =
   'This file has no subtitle cues that the viewer can read. Check that it is an SRT or WebVTT file.';
 
@@ -17,7 +20,13 @@ export function cuesFromFileResource(
   if (content && 'text' in content) raw = content.text;
   else if (content && 'blob' in content) {
     const bytes = Uint8Array.from(atob(content.blob), (c) => c.charCodeAt(0));
-    raw = new TextDecoder().decode(bytes);
+    // Older SRT files are often Windows-1251 or -1252. Without `fatal`, their text would show as
+    // U+FFFD with no error, and the bytes do not tell which code page it is.
+    try {
+      raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      return { error: FILE_NOT_UTF8_MESSAGE };
+    }
   }
   const cues = parseTimedSubtitles(raw);
   return cues.length > 0 ? { cues } : { error: FILE_NOT_READABLE_MESSAGE };

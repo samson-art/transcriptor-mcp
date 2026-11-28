@@ -1,6 +1,6 @@
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import type { App } from '@modelcontextprotocol/ext-apps';
-import React, { StrictMode, useEffect, useState } from 'react';
+import React, { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppShell } from '@shared/AppShell';
 import { notifyHostAboutResize } from '@shared/resize';
@@ -30,6 +30,8 @@ function readFileInput(args: Record<string, unknown> | undefined): FileInput | n
 function SubtitleFileApp() {
   const [appRef, setAppRef] = useState<App | null>(null);
   const [view, setView] = useState<View>({ state: 'waiting' });
+  // The file of the latest tool input: an answer for an earlier one must not replace its view.
+  const currentUri = useRef<string | null>(null);
 
   const { isConnected, error } = useApp({
     appInfo: { name: 'SubtitleFileViewer', version: '1.0.0' },
@@ -39,14 +41,17 @@ function SubtitleFileApp() {
       app.ontoolinput = (input) => {
         const file = readFileInput(input.arguments);
         if (!file) {
+          currentUri.current = null;
           setView({ state: 'error', file: null, message: READ_FAILED_MESSAGE });
           return;
         }
+        currentUri.current = file.resourceUri;
         setView({ state: 'loading', file });
         // The host answers this read itself: the file does not go through the server.
         app
           .readServerResource({ uri: file.resourceUri })
           .then((result) => {
+            if (currentUri.current !== file.resourceUri) return;
             const parsed = cuesFromFileResource(result);
             setView(
               'cues' in parsed
@@ -54,7 +59,10 @@ function SubtitleFileApp() {
                 : { state: 'error', file, message: parsed.error }
             );
           })
-          .catch(() => setView({ state: 'error', file, message: READ_FAILED_MESSAGE }));
+          .catch(() => {
+            if (currentUri.current !== file.resourceUri) return;
+            setView({ state: 'error', file, message: READ_FAILED_MESSAGE });
+          });
       };
     },
   });
