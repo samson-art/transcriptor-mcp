@@ -15,4 +15,5 @@ description: Show a still frame of a video at a given time. Use when the user gi
 - `get_video_frame` makes no caption request. Do not fetch the transcript to show a frame at a time that the user gave.
 - If the time is after the end of the video, the call fails. Do not try other times. Give the user the error text.
 - If a call fails, do not call again. Give the user the error text, which names the next step.
+- For several videos, make one `get_video_frame` call for each video. Do not call `get_video_info` first.
 - If the user asks for something else, such as several frames, do what the user asks.

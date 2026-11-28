@@ -11,6 +11,16 @@ description: Find what a video says about a topic and quote it with timestamps. 
 4. Find the cues that match the request. Quote the words exactly, in the language of the video. Put the start time of the first cue in front of each quote, as `MM:SS` or `HH:MM:SS`.
 5. If the video is on YouTube, add a link to the moment: `https://www.youtube.com/watch?v=<video ID>&t=<seconds>s`. Take the video ID from the link or the ID that the user gave.
 
+## Several videos
+
+Users often send several links at once, or one after another.
+
+1. Make one `get_raw_subtitles` call for each video, with the same rules as for one video. You can make the calls at the same time.
+2. Do not call `get_video_info` or `get_available_subtitles` for each video first. The subtitles are enough for the quotes.
+3. Do not call `get_playlist_transcripts` for a list of video links. That tool is for a playlist link.
+4. If a video answers with a list of tracks, do the steps of "If the answer is a list of tracks" for that video only. The other videos do not change.
+5. If a video already has its subtitles in this conversation, do not fetch it again. Use the text that you have.
+
 ## If the answer is a list of tracks
 
 The server could not tell which track is in the original language. The answer lists the official and the automatic tracks and names one next step. Do only that step.
@@ -21,7 +31,7 @@ The server could not tell which track is in the original language. The answer li
 
 ## Rules
 
-- Each call to `get_raw_subtitles` without `next_cursor` is a caption request, and the platforms limit caption requests. Make one request for each video, plus at most one follow-up after a list of tracks.
+- Each call to `get_raw_subtitles` without `next_cursor` is a caption request, and the platforms limit caption requests. Make one request for each video, also in a batch of videos, plus at most one follow-up after a list of tracks.
 - Do not call `get_transcript` for the same video as well. The raw subtitles hold the same words and the times.
 - Do not call `get_available_subtitles` or `get_video_info` before `get_raw_subtitles`.
 - If a call fails, do not call again, except for the one follow-up after a list of tracks. Give the user the error text, which names the next step.
