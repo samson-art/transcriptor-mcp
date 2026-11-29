@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+/**
+ * Stand-in for yt-dlp, ffmpeg and ffprobe in load tests. It never opens a network connection.
+ * `ffmpeg` and `ffprobe` in this directory are links to this file.
+ *
+ * Why: caption requests use a quota per outbound IP (ADR 002), so a load test must not reach a
+ * real platform. Put this directory first in PATH, and the server runs its real code (process
+ * cap, queue, cache, parsing) against runs that take as long as the runs in production.
+ *
+ * Each run waits for a time drawn from a log-normal curve, then writes what the server reads.
+ * The curves are [median, p95] in seconds. They come from the production snapshot of
+ * 2026-11-21 to 2026-11-28 (12,797 tool calls), calls that reached the platform:
+ *   - json: get_video_info, mean 5.8 s, p95 9.7 s
+ *   - track: get_transcript (one json run, then one track run), median 8.7 s, p95 42 s
+ *   - lookup: 2.9 s per stream lookup (ADR 007)
+ *   - ffmpeg: get_video_frame less its lookup, p95 46 s (a stalled stream read)
+ *   - search: median 1.9 s, p95 4.2 s
+ *   - playlist: median 29 s, p95 112 s
+ * Measure again and change them when production changes.
+ *
+ * A real run also uses CPU: 2.6 CPU-seconds for one yt-dlp run in the production container
+ * (2026-11-29, one metadata run and one stream lookup). The stub burns STUB_CPU_MS of CPU
+ * inside its wait (default 2600; ffmpeg uses a tenth). Set it to 0 to test the queue alone.
+ *
+ * ponytail: the stub does not hold the 300 MB that a real run holds, and it has no audio
+ * download for the speech-to-text leg. Run the server with WHISPER_MODE off.
+ */
+// getBuiltinModule works in both module systems. The file has no extension, so its system
+// depends on the nearest package.json: this repo, or none in a container.
+const { writeFileSync } = process.getBuiltinModule('node:fs');
+const { basename } = process.getBuiltinModule('node:path');
+
+const CURVES = {
+  json: [4, 10],
+  track: [4.5, 32],
+  lookup: [2.9, 8],
+  ffmpeg: [4, 35],
+  search: [1.9, 4.2],
+  playlist: [29, 112],
+};
+
+const args = process.argv.slice(2);
+const has = (flag) => args.includes(flag);
+const valueOf = (flag) => (has(flag) ? args[args.indexOf(flag) + 1] : undefined);
+
+function sampleMs([median, p95]) {
+  const sigma = Math.log(p95 / median) / 1.645;
+  // Box-Muller: one standard normal value from two uniform values.
+  const z = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+  return median * Math.exp(sigma * z) * 1000;
+}
+
+async function work(kind, cpuShare = 1) {
+  const speed = Number(process.env.STUB_SPEED ?? 1);
+  const totalMs = sampleMs(CURVES[kind]) / speed;
+  // A run shorter than the CPU time is all CPU: it does not become longer.
+  const cpuMs = Math.min((Number(process.env.STUB_CPU_MS ?? 2600) * cpuShare) / speed, totalMs);
+  const burnUntil = Date.now() + cpuMs;
+  while (Date.now() < burnUntil);
+  await new Promise((resolve) => setTimeout(resolve, totalMs - cpuMs));
+}
+
+function vtt(cues = 600) {
+  let out = 'WEBVTT\n\n';
+  for (let i = 0; i < cues; i++) {
+    const at = (s) => new Date(s * 2000).toISOString().slice(11, 23);
+    out += `${at(i)} --> ${at(i + 1)}\nline ${i} of a load test caption track\n\n`;
+  }
+  return out;
+}
+
+/** About 800 KB, like a real YouTube answer: most of it is the auto-caption list. */
+function infoJson() {
+  const track = (lang) =>
+    ['json3', 'srv1', 'srv2', 'srv3', 'ttml', 'vtt'].map((ext) => ({
+      ext,
+      url: `https://stub.invalid/api/timedtext?lang=${lang}&fmt=${ext}&sig=${'x'.repeat(700)}`,
+      name: lang,
+    }));
+  const langs = Array.from({ length: 150 }, (_, i) => `l${i}`);
+  return JSON.stringify({
+    id: 'stubstub001',
+    title: 'Load test video',
+    description: 'A video that exists only in the load test.',
+    duration: 1200,
+    uploader: 'stub',
+    channel: 'stub',
+    webpage_url: args.at(-1),
+    extractor: 'youtube',
+    extractor_key: 'Youtube',
+    language: 'en',
+    view_count: 1,
+    upload_date: '20260101',
+    thumbnail: 'https://stub.invalid/thumb.jpg',
+    chapters: [
+      { start_time: 0, end_time: 600, title: 'One' },
+      { start_time: 600, end_time: 1200, title: 'Two' },
+    ],
+    formats: [{ format_id: '18', ext: 'mp4', vcodec: 'avc1', acodec: 'mp4a', height: 360 }],
+    subtitles: { en: track('en') },
+    automatic_captions: Object.fromEntries(
+      [...langs, 'en', 'en-orig'].map((l) => [l, track(l)])
+    ),
+  });
+}
+
+async function ytDlp() {
+  if (has('--version')) return console.log('2026.11.23');
+
+  if (has('--flat-playlist')) {
+    await work('search');
+    const entries = Array.from({ length: 10 }, (_, i) => ({
+      id: `stubsearch${i}`,
+      title: `Result ${i}`,
+      url: `https://www.youtube.com/watch?v=stubsearch${i}`,
+      duration: 300,
+    }));
+    return console.log(JSON.stringify({ entries }));
+  }
+
+  if (has('--dump-single-json')) {
+    await work('json');
+    return process.stdout.write(infoJson());
+  }
+
+  if (has('--write-subs') || has('--write-auto-subs')) {
+    const output = valueOf('--output');
+    const lang = (valueOf('--sub-lang') ?? 'en').split(',')[0];
+    const format = valueOf('--sub-format');
+    const ext = !format || format === 'best' ? 'vtt' : format;
+    if (output.includes('%(id)s')) {
+      await work('playlist');
+      const items = Number(valueOf('--max-downloads') ?? 5);
+      for (let i = 0; i < items; i++) {
+        writeFileSync(
+          output.replace('%(id)s', `stubitem${String(i).padStart(3, '0')}`).replace('%(ext)s', `${lang}.${ext}`),
+          vtt()
+        );
+      }
+      return;
+    }
+    await work('track');
+    return writeFileSync(`${output.replace('.%(ext)s', '')}.${lang}.${ext}`, vtt());
+  }
+
+  if (has('--print')) {
+    await work('lookup');
+    return console.log(
+      [
+        'stubstub001',
+        '1200',
+        '{"format_id":"18","protocol":"https","ext":"mp4","vcodec":"avc1"}',
+        'https://stub.invalid/videoplayback',
+      ].join('\n')
+    );
+  }
+
+  console.error('ERROR: load test stub: this kind of run has no stand-in');
+  process.exit(1);
+}
+
+async function main() {
+  const tool = basename(process.argv[1]);
+  if (tool === 'ffprobe') return console.log('60.0');
+  if (tool === 'ffmpeg') {
+    await work('ffmpeg', 0.1);
+    // The server reads the file and sends it as base64. A real 1280 px JPEG frame is about 120 KB.
+    return writeFileSync(args.at(-1), Buffer.alloc(120 * 1024, 0xff));
+  }
+  await ytDlp();
+}
+
+main();
