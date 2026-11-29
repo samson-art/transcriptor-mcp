@@ -167,6 +167,8 @@ Input: `file.name` and `file.resourceUri`, which the host sends.
 
 </details>
 
+The [plugin/](plugin/) folder is a plugin package for ChatGPT and Codex. It connects to the hosted endpoint and adds four skills (written workflows for the model): summarize a video, quote it with timestamps, digest a playlist, and show the frame at a time. The skills add no retries and no probes. A video costs one caption request, plus one follow-up when the server answers with a list of tracks. To make the ZIP for the OpenAI submission portal, run `cd plugin && zip -r ../transcriptor-plugin.zip . -x '.*' '*/.*'`.
+
 ---
 
 ## 📺 Widgets
