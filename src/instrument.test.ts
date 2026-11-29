@@ -447,6 +447,8 @@ describe('Sentry user from the gateway (#118)', () => {
     expect(logs.get_video_chapters).toMatchObject({
       outcome: 'error',
       cancelled: true,
+      // A cut call keeps its video key, so the per-video view also sees cut calls.
+      vid: vidOf('sentryUser2'),
       'user.id': hashOf(userId),
     });
     expect(logs.get_video_chapters).not.toHaveProperty('reason');
