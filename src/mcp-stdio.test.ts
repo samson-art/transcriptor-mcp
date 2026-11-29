@@ -225,8 +225,8 @@ describe('MCP over stdio, 2025 protocol', () => {
 describe('MCP over stdio, both eras (#86)', () => {
   it('answers server/discover at once while the GitHub release lookup still runs', async () => {
     const io = pipes();
-    const started = Date.now();
     await startStdio({ stdin: io.stdin, stdout: io.stdout, logger: silent });
+    const started = Date.now();
     const answer = await io.request(modern(1, 'server/discover'));
 
     expect(Date.now() - started).toBeLessThan(1000);

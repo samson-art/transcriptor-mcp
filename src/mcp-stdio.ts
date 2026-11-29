@@ -25,7 +25,11 @@ export async function startStdio(
 
   const log = opts.logger ?? createDefaultLogger();
   const transport = new StdioServerTransport(opts.stdin, opts.stdout);
-  serveStdio(({ era }) => createMcpServer({ logger: log.child({ era }) }), { transport });
+  serveStdio(({ era }) => createMcpServer({ logger: log.child({ era }) }), {
+    transport,
+    // Errors outside a request, such as a failed server build, reach only this callback.
+    onerror: (error) => log.error({ err: error }, 'MCP stdio error'),
+  });
   if (installed === null) return;
 
   // serveStdio owns transport.onclose; chain onto it so that a closed stdin stops the lookup.

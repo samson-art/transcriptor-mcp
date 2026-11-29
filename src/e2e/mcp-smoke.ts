@@ -448,7 +448,8 @@ async function checkMcpStdioModern(imageRef: string): Promise<void> {
     const { tools } = await client.listTools();
     if (tools.length === 0) throw new Error('MCP stdio 2026-07-28 tools/list is empty');
   } finally {
-    await client.close();
+    // An error of close() must not hide the error of connect().
+    await client.close().catch(() => {});
   }
 
   // eslint-disable-next-line no-console
