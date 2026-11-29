@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
 import * as Sentry from '@sentry/node';
@@ -241,6 +241,9 @@ describe('Sentry user from the gateway (#118)', () => {
 
   const hashOf = (userId: string) =>
     createHmac('sha256', SECRET).update(userId).digest('hex').slice(0, 16);
+  /** The video key of the stdout line: a sha256 prefix of the video id or of the address. */
+  const vidOf = (idOrUrl: string) =>
+    createHash('sha256').update(idOrUrl).digest('hex').slice(0, 12);
   const attributesOf = (log: MockLog) =>
     Object.fromEntries(Object.entries(log.attributes).map(([key, { value }]) => [key, value]));
   /** The user id belongs on the logs only, so it must reach no event and no transaction. */
@@ -298,7 +301,7 @@ describe('Sentry user from the gateway (#118)', () => {
     execFileMock.mockImplementation(defaultExecFile);
   });
 
-  it('sends one log per tool call, with an HMAC of the user id and no address', async () => {
+  it('sends one log per tool call, with an HMAC of the user id, the hashed video key and no address', async () => {
     const userId = `sub-${randomUUID()}`;
     await callTool('get_video_info', { url: INFO_URL }, userId);
     await callTool('get_video_info', { url: 'not a video address' }, userId);
@@ -314,6 +317,9 @@ describe('Sentry user from the gateway (#118)', () => {
       outcome: 'ok',
       platform: 'youtube',
       source: 'model',
+      explicit: false,
+      // The same key as on the stdout line, so that a Sentry row joins a stdout row (#189).
+      vid: vidOf('sentryUser1'),
       'user.id': hashOf(userId),
     });
     for (const key of ['reason', 'answer', 'cancelled']) expect(ok).not.toHaveProperty(key);
@@ -321,15 +327,36 @@ describe('Sentry user from the gateway (#118)', () => {
       tool: 'get_video_info',
       outcome: 'error',
       reason: 'validation',
+      explicit: false,
       'user.id': hashOf(userId),
     });
+    expect(failed).not.toHaveProperty('vid');
     for (const attributes of [ok, failed]) {
-      for (const key of ['addr', 'vid', 'host', 'url']) expect(attributes).not.toHaveProperty(key);
+      for (const key of ['addr', 'host', 'url']) expect(attributes).not.toHaveProperty(key);
       expect(JSON.stringify(attributes)).not.toContain('sentryUser1');
     }
     expect(eventsAndTransactions()).not.toContain(hashOf(userId));
     // The raw id goes nowhere: not in a log, an event or a transaction.
     expect(mockPayloads.join('\n')).not.toContain(userId);
+  });
+
+  it('marks a call with lang or type as explicit, and keys another platform by its address', async () => {
+    const userId = `sub-${randomUUID()}`;
+    const vimeoUrl = 'https://vimeo.com/123456789';
+    // get_video_info has no `lang`, and the schema drops an unknown key (ADR 010).
+    await callTool('get_transcript', { url: INFO_URL, lang: 'en' }, userId);
+    await callTool('get_video_info', { url: vimeoUrl }, userId);
+    await Sentry.flush();
+
+    const [youtube, vimeo] = mockLogs.map(attributesOf);
+    expect(youtube).toMatchObject({
+      tool: 'get_transcript',
+      explicit: true,
+      vid: vidOf('sentryUser1'),
+    });
+    // No video id outside YouTube: the key is the hash of the address, as `addr` on stdout.
+    expect(vimeo).toMatchObject({ platform: 'vimeo', explicit: false, vid: vidOf(vimeoUrl) });
+    expect(JSON.stringify([youtube, vimeo])).not.toContain('vimeo.com');
   });
 
   it('says which "no subtitles" answer the call got', async () => {

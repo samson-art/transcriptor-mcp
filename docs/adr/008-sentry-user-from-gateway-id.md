@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-12
-- Sources: #118, #124, CHANGELOG [Unreleased]
+- Sources: #118, #124, #189, CHANGELOG [Unreleased]
 
 ## Context
 
@@ -13,7 +13,8 @@ The gateway in front of the hosted server sends the id of its signed-in user on 
 ## Decision
 
 - `src/mcp-core.ts`, `sentryUserId`: the id is the first 16 hex characters of HMAC-SHA256 of the header value, with the secret in `SENTRY_USER_HASH_SECRET`. The header comes from the request headers that the MCP SDK gives each tool call. Without the secret or the header, there is no id.
-- `src/mcp-core.ts`, `withToolErrorHandling`: a call with an id sends one Sentry log, "MCP tool call". Its attributes are `user.id`, `tool`, `outcome` and `source`, and also `reason`, `answer`, `platform` and `cancelled` when they exist. It holds no address, address hash or video id.
+- `src/mcp-core.ts`, `withToolErrorHandling`: a call with an id sends one Sentry log, "MCP tool call". Its attributes are `user.id`, `tool`, `outcome`, `source` and `explicit`, and also `reason`, `answer`, `platform`, `cancelled` and `vid` when they exist. It holds no address and no video id.
+- `vid` is the video key of the stdout line (#189, 2026-11-29): 12 hex characters of a sha256 of the YouTube video id, or of the normalized address for a platform without a video id. A call without a valid address has no `vid`. `explicit` is true when the call passed `type` or `lang`. Both come from `toolCallLogFields`, so a Sentry row and a stdout row of one call share the key. With them, Sentry shows the calls of one user on one video: how many transcript calls a video gets, what follows a "no subtitles" answer, and whether a repeated call is pagination. The hash is not keyed: anyone with access to Sentry who knows a video can compute its key and check whether a user called it. The privacy policy says so.
 - The log starts its own trace (`Sentry.startNewTrace`). With the trace id of the call, Sentry links the log to the error event and the sampled trace of that call, and their breadcrumbs hold the requested address.
 - A call whose transport closed before the answer gets `outcome: error` and `cancelled: true`. A proxy cut the call, or the client left. The call keeps its own `reason`: a slow call that the edge cut and that then timed out still counts as a timeout. A cut call that worked on the server has no `reason`.
 - `src/instrument.ts`: `enableLogs: true`. Nothing else calls `Sentry.logger`.
@@ -54,7 +55,7 @@ Queries in Sentry Explore, Logs, with `message:"MCP tool call"`:
 ## Do not
 
 - Do not send the raw header value. `src/instrument.test.ts` checks every log, event and transaction.
-- Do not add the address, `addr`, `vid` or `host` to the Sentry log. `src/instrument.test.ts` checks this.
+- Do not add the address, `addr` or `host` to the Sentry log. `src/instrument.test.ts` checks this. `vid` is the only key of a video, and it is a hash.
 - Do not send the log in the trace of the call. The error-event test in `src/instrument.test.ts` then fails.
 - Do not put the user on a Sentry scope. The error-event test in `src/instrument.test.ts` then fails.
 - Do not turn on the request headers or the request body of `requestDataIntegration`, and keep `beforeSendSpan` in `src/instrument.ts`. `src/instrument.test.ts` guards both.

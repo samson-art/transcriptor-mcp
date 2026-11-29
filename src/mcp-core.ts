@@ -613,8 +613,10 @@ async function withToolErrorHandling(
     // Sentry counts users from these logs (#118). The user id goes on this log only. On the
     // request scope it also reaches error events, whose breadcrumbs hold the requested
     // addresses, and the Release Health session of the whole process. The log holds no
-    // address and no video id: those stay on stdout. It also starts its own trace: with the
-    // trace id of the call, Sentry links it to the error event and the trace of that call.
+    // address and no video id, only the hashed video key of the stdout line (#189): with it,
+    // Sentry shows the calls of one user on one video, and a row joins its stdout row. It also
+    // starts its own trace: with the trace id of the call, Sentry links it to the error event
+    // and the trace of that call.
     const userId = sentryUserId(call);
     if (userId) {
       // A closed transport means that the caller never got the answer: a proxy cut the call,
@@ -627,11 +629,17 @@ async function withToolErrorHandling(
           tool: line.tool,
           outcome: reason || cancelled ? 'error' : 'ok',
           source: line.source,
+          explicit: line.explicit,
           // Sentry sends an undefined attribute as an empty string, so these keys stay out.
           ...(reason ? { reason } : {}),
           ...(cancelled ? { cancelled: true } : {}),
           ...(answer ? { answer } : {}),
           ...(line.platform ? { platform: line.platform } : {}),
+          // A platform without a video id gets the address hash, so every call with an
+          // address has a key. Both are 12 hex characters of a sha256, as on stdout. An
+          // input that names no supported platform is not a video, so it gets no key.
+          ...(line.vid ? { vid: line.vid } : {}),
+          ...(!line.vid && line.addr && line.platform !== 'unknown' ? { vid: line.addr } : {}),
         })
       );
     }
