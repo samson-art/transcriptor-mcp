@@ -152,7 +152,7 @@ async function readCachedUiHtml(filename: string): Promise<string> {
   return html;
 }
 
-function createDefaultLogger(): FastifyBaseLogger {
+export function createDefaultLogger(): FastifyBaseLogger {
   // MCP stdio uses stdout for JSON-RPC; pino must write to stderr (see mcp-proxy logs).
   return pino(
     { level: process.env.LOG_LEVEL || 'info' },

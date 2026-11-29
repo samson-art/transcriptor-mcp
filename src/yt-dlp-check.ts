@@ -50,14 +50,13 @@ export function compareYtDlpVersions(
 
 /**
  * Fetches the latest yt-dlp release tag from GitHub (e.g. "2026.02.04").
- * Returns null on network error or timeout.
+ * Returns null on network error, timeout or abort through `signal`.
  */
-export async function fetchLatestYtDlpVersion(): Promise<string | null> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), GITHUB_API_TIMEOUT_MS);
+export async function fetchLatestYtDlpVersion(signal?: AbortSignal): Promise<string | null> {
+  const timeout = AbortSignal.timeout(GITHUB_API_TIMEOUT_MS);
   try {
     const res = await fetch(GITHUB_LATEST_URL, {
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': `transcriptor-mcp/${appVersion}`,
@@ -68,9 +67,69 @@ export async function fetchLatestYtDlpVersion(): Promise<string | null> {
     return typeof data.tag_name === 'string' ? data.tag_name : null;
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeoutId);
   }
+}
+
+function defaultLog(): YtDlpCheckLogger {
+  return {
+    error: (msg: string) => console.error(msg),
+    warn: (msg: string) => console.warn(msg),
+    info: (msg: string) => console.warn(msg),
+  };
+}
+
+/**
+ * Runs the local `yt-dlp --version`. No network call.
+ *
+ * @returns the installed version, or null when yt-dlp could not be run at all
+ */
+export async function readInstalledYtDlpVersion(log?: YtDlpCheckLogger): Promise<string | null> {
+  const out = log ?? defaultLog();
+  try {
+    const { stdout } = await execFileAsync('yt-dlp', ['--version'], {
+      timeout: YT_DLP_VERSION_TIMEOUT_MS,
+      maxBuffer: 1024,
+    });
+    const firstLine = stdout.trim().split('\n')[0]?.trim() ?? '';
+    const versionMatch = /\d+\.\d+\.\d+/.exec(firstLine);
+    if (!versionMatch) {
+      throw new Error('Could not parse yt-dlp version from output');
+    }
+    return versionMatch[0];
+  } catch (err) {
+    const message =
+      isExecFileException(err) && err.code === 'ENOENT'
+        ? 'yt-dlp not found in system (not in PATH or not installed)'
+        : 'yt-dlp failed to run or returned an error';
+    out.error(message);
+    return null;
+  }
+}
+
+/**
+ * Compares the installed version with the latest GitHub release (unless
+ * YT_DLP_SKIP_VERSION_CHECK=1), warns when it is older, and publishes both to the metrics.
+ * `signal` stops the GitHub request.
+ */
+export async function checkYtDlpOutdated(
+  installedVersion: string,
+  log?: YtDlpCheckLogger,
+  signal?: AbortSignal
+): Promise<void> {
+  const out = log ?? defaultLog();
+  let outdated = false;
+  if (process.env.YT_DLP_SKIP_VERSION_CHECK !== '1') {
+    const latestTag = await fetchLatestYtDlpVersion(signal);
+    const installed = parseYtDlpVersion(installedVersion);
+    const latest = latestTag === null ? null : parseYtDlpVersion(latestTag);
+    if (installed && latest && compareYtDlpVersions(installed, latest) < 0) {
+      outdated = true;
+      out.warn(
+        `yt-dlp version ${installedVersion} is older than latest ${latestTag}; consider upgrading`
+      );
+    }
+  }
+  setYtDlpVersionInfo(installedVersion, outdated);
 }
 
 /**
@@ -82,48 +141,8 @@ export async function fetchLatestYtDlpVersion(): Promise<string | null> {
  * @returns the installed version, or null when yt-dlp could not be run at all
  */
 export async function checkYtDlpVersion(log?: YtDlpCheckLogger): Promise<string | null> {
-  const out = log ?? {
-    error: (msg: string) => console.error(msg),
-    warn: (msg: string) => console.warn(msg),
-    info: (msg: string) => console.warn(msg),
-  };
-
-  const skipVersionCheck = process.env.YT_DLP_SKIP_VERSION_CHECK === '1';
-
-  let installedVersion: string;
-  try {
-    const { stdout } = await execFileAsync('yt-dlp', ['--version'], {
-      timeout: YT_DLP_VERSION_TIMEOUT_MS,
-      maxBuffer: 1024,
-    });
-    const firstLine = stdout.trim().split('\n')[0]?.trim() ?? '';
-    const versionMatch = /\d+\.\d+\.\d+/.exec(firstLine);
-    if (!versionMatch) {
-      throw new Error('Could not parse yt-dlp version from output');
-    }
-    installedVersion = versionMatch[0];
-  } catch (err) {
-    const message =
-      isExecFileException(err) && err.code === 'ENOENT'
-        ? 'yt-dlp not found in system (not in PATH or not installed)'
-        : 'yt-dlp failed to run or returned an error';
-    out.error(message);
-    return null;
-  }
-
-  let outdated = false;
-  if (!skipVersionCheck) {
-    const latestTag = await fetchLatestYtDlpVersion();
-    const installed = parseYtDlpVersion(installedVersion);
-    const latest = latestTag === null ? null : parseYtDlpVersion(latestTag);
-    if (installed && latest && compareYtDlpVersions(installed, latest) < 0) {
-      outdated = true;
-      out.warn(
-        `yt-dlp version ${installedVersion} is older than latest ${latestTag}; consider upgrading`
-      );
-    }
-  }
-  setYtDlpVersionInfo(installedVersion, outdated);
+  const installedVersion = await readInstalledYtDlpVersion(log);
+  if (installedVersion !== null) await checkYtDlpOutdated(installedVersion, log);
   return installedVersion;
 }
 

@@ -2,6 +2,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+
 import { parseIntFromString } from '../env.js';
 import {
   buildDockerImage,
@@ -424,6 +427,34 @@ async function checkMcpStdio(imageRef: string): Promise<void> {
   console.log('[smoke] MCP stdio OK (the first stdout line is the initialize response)');
 }
 
+/** A client that speaks both eras over stdio gets 2026-07-28 from the image (#86). */
+async function checkMcpStdioModern(imageRef: string): Promise<void> {
+  const client = new Client(
+    { name: 'transcriptor-smoke', version: '1.0.0' },
+    { versionNegotiation: { mode: 'auto' } }
+  );
+  // The SDK probes on a short-lived second container, then starts this one.
+  const transport = new StdioClientTransport({
+    command: 'docker',
+    args: ['run', '--rm', '-i', imageRef, 'npm', 'run', '--silent', 'start:mcp'],
+    stderr: 'ignore',
+  });
+  try {
+    await client.connect(transport);
+    const version = client.getNegotiatedProtocolVersion();
+    if (version !== '2026-07-28') {
+      throw new Error(`MCP stdio auto client negotiated ${String(version)}, not 2026-07-28`);
+    }
+    const { tools } = await client.listTools();
+    if (tools.length === 0) throw new Error('MCP stdio 2026-07-28 tools/list is empty');
+  } finally {
+    await client.close();
+  }
+
+  // eslint-disable-next-line no-console
+  console.log('[smoke] MCP stdio OK (an auto client negotiated 2026-07-28)');
+}
+
 /**
  * Runs MCP E2E smoke against a Docker image: native Streamable HTTP on port 4200 (the image
  * default command), then a stdio check via an explicit command override.
@@ -479,6 +510,7 @@ export async function runMcpSmokeTest(mcpImage: string): Promise<void> {
     if (!isFlagSet('SMOKE_SKIP_TRANSCRIPT')) await checkMcpStreamableGetTranscript(mcpBaseUrl);
     await checkMcpGetRejected(mcpBaseUrl);
     await checkMcpStdio(mcpImage);
+    await checkMcpStdioModern(mcpImage);
   } finally {
     // eslint-disable-next-line no-console
     console.log(`[smoke] Stopping MCP container ${mcpContainerName}`);

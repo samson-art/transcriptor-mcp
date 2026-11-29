@@ -1,8 +1,8 @@
 # 001. The server serves MCP over native, stateless Streamable HTTP, and auth and edge limits stay outside the process
 
 - Status: Accepted
-- Date: 2026-08-13 (1.2.1), Origin rule 2026-10-30 (#82), both protocol eras 2026-11-28 (#85)
-- Sources: d9cce87 / PR #3 (restore as transport only), 824c38b (the earlier removal, 1.0.0), 757a871 (x-request-id, canary), CHANGELOG 1.0.0, 1.1.0, 1.2.1, issue #82 (Origin rule), issue #85 (both eras)
+- Date: 2026-08-13 (1.2.1), Origin rule 2026-10-30 (#82), both protocol eras 2026-11-28 (#85), stdio in both eras 2026-11-29 (#86)
+- Sources: d9cce87 / PR #3 (restore as transport only), 824c38b (the earlier removal, 1.0.0), 757a871 (x-request-id, canary), CHANGELOG 1.0.0, 1.1.0, 1.2.1, issue #82 (Origin rule), issue #85 (both eras), issue #86 (stdio)
 
 ## Context
 
@@ -28,6 +28,8 @@ The spec says that the server must test the `Origin` header of every incoming co
 - Every error is a JSON-RPC envelope. `/health` and `/metrics` share the port.
 - No authentication and no rate limits in the process. A gateway or reverse proxy in front terminates auth. Edge limits stay at the edge.
 - The image's default command is HTTP (`start:mcp:http`). stdio stays available through `npm run start:mcp`, which `server.json` passes as package arguments.
+- stdio serves both eras through `serveStdio` of SDK 2.x, from the same factory and with the same `era` field (#86, `src/mcp-stdio.ts`). The opening message of the connection selects the era for the whole connection.
+- No network call runs before the first stdio answer. Only the local `yt-dlp --version` runs before it, so that a missing yt-dlp stops the process before it writes to stdout. The GitHub release lookup runs after the server listens, and it stops when stdin closes. Clients that speak both eras wait for a `server/discover` answer for about 3 s (Claude Code 2.1.292, 2026-10-07) to 60 s, and then fall back to `initialize`. The lookup alone could take 10 s.
 - A `POST`, `GET` or `DELETE` request to `/mcp` with an `Origin` header that is not allowed gets 403 and a JSON-RPC error with code -32000. `HEAD` follows `GET`. The `onRequest` hook `refuseForeignOrigin` on both `/mcp` routes does this before a server or a transport exists, so no tool runs. The text is `ORIGIN_NOT_ALLOWED_MESSAGE` in `src/errors.ts`. The hook writes one warn line with the hostname of the origin and sends nothing to Sentry. `/health` and `/metrics` have no hook.
 - The server reads `MCP_ALLOWED_ORIGINS` on each request. It lists origins, comma separated. The server normalizes each entry and the header to the form a browser sends, then compares them exactly. A value replaces the default, and `*` turns the rule off. A value with no entries in it counts as not set. If it is not set, only loopback origins pass: `localhost`, `127.0.0.1` and `[::1]`, on any port, over http or https. A request without `Origin`, or with an empty one, passes.
 - The server drops an entry that is not an http or https origin (`null`, a bare host, a value in the quotes that `docker run --env-file` keeps) and writes one warn line at start, with the position of the entry. It does not refuse to start, because an automatic deploy must not take the server down for a bad value. If no entry is left, the server refuses every `Origin`. It does not go back to the loopback default, because that would hide the mistake.
@@ -67,6 +69,7 @@ PR #3 deliberately did not restore the old auth, Smithery and `.well-known` laye
 - Do not remove the `GET`/`DELETE` 405 route as redundant, or switch the image `CMD` back to stdio.
 - `src/e2e/mcp-smoke.ts` asserts no session header, a working `tools/list`, a `server/discover` that offers 2026-07-28, and 405 on `GET`.
 - Do not move the Origin rule into an SDK option, and do not make the hook app-wide. `/health` must answer any `Origin` (`src/mcp-http.test.ts`, "Origin rule (#82)"). A new `/mcp` route, such as the one of #85, gets the same hook.
+- Do not await the GitHub release lookup, or any other network call, before `serveStdio` (`src/mcp-stdio.test.ts`, "MCP over stdio, both eras (#86)").
 - Do not put a variable name into the 403 text (`src/errors.test.ts`).
 - Do not put the `Origin` value into the 403 text (`src/mcp-http.test.ts`).
 - Do not accept `null` as an entry of `MCP_ALLOWED_ORIGINS`. A hostile page can send `null` too.
