@@ -19,7 +19,7 @@ SMOKE_MCP_PORT ?= 4200
 .PHONY: help \
 	install clean \
 	build typecheck lint lint-fix format format-check test test-watch test-coverage check check-no-smoke \
-	load-test load-test-health load-test-subtitles load-test-mixed load-test-10vu-1min load-test-podcast-2h verify-pool \
+	load-server load-test \
 	docker-build-api docker-build-mcp docker-run-mcp-stdio \
 	docker-buildx-setup docker-buildx-api docker-buildx-mcp \
 	docker-smoke-api-local docker-smoke-mcp-local smoke \
@@ -63,29 +63,22 @@ test-coverage: ## Run Jest with coverage; fails below the floor in jest.config.c
 
 smoke: docker-smoke-api-local docker-smoke-mcp-local ## Run all Docker-based smoke tests
 
-LOAD_BASE_URL ?= http://127.0.0.1:3000
+LOAD_BASE_URL ?= http://127.0.0.1:4200
+# Sessions per minute. The busiest production hour to 2026-11-28 was about 1.7.
+LOAD_RATE ?= 10
+LOAD_DURATION ?= 5m
 # Optional: send k6 metrics to InfluxDB (e.g. http://your-vps:8086/k6) for Grafana
 LOAD_INFLUXDB_URL ?=
 K6_OUT_INFLUXDB := $(if $(LOAD_INFLUXDB_URL),--out influxdb=$(LOAD_INFLUXDB_URL),)
 # k6 runs in a container, where localhost is the container itself. Point it at the host instead.
 # --add-host makes host.docker.internal resolve on Linux too; Docker Desktop already has it.
 K6_BASE_URL = $(subst //localhost,//host.docker.internal,$(subst //127.0.0.1,//host.docker.internal,$(LOAD_BASE_URL)))
-K6_DOCKER = docker run -i --rm --add-host=host.docker.internal:host-gateway -v "$(CURDIR)/load:/scripts" -e BASE_URL="$(K6_BASE_URL)" grafana/k6 run $(K6_OUT_INFLUXDB)
+K6_DOCKER = docker run -i --rm --add-host=host.docker.internal:host-gateway -v "$(CURDIR)/load:/scripts" -e BASE_URL="$(K6_BASE_URL)" -e RATE="$(LOAD_RATE)" -e DURATION="$(LOAD_DURATION)" grafana/k6 run $(K6_OUT_INFLUXDB)
 
-load-test: load-test-health load-test-subtitles load-test-mixed ## Run all load tests (requires API at LOAD_BASE_URL)
-load-test-health: ## Light load: GET /health only
-	$(K6_DOCKER) /scripts/health.js
-load-test-subtitles: ## Heavy load: POST /subtitles
-	$(K6_DOCKER) /scripts/subtitles.js
-load-test-mixed: ## Mixed: health + available + subtitles
-	$(K6_DOCKER) /scripts/mixed.js
-load-test-10vu-1min: ## 10 VU, 1 min: each user requests one video at a time until minute ends
-	$(K6_DOCKER) /scripts/ten-users-1min.js
-load-test-podcast-2h: ## 100 VU at once, 2h podcasts (until all complete)
-	$(K6_DOCKER) /scripts/podcast-2h-100vu.js
-
-verify-pool: ## Verify VIDEO_POOL: call /subtitles/available for each video (requires API at LOAD_BASE_URL)
-	LOAD_BASE_URL="$(LOAD_BASE_URL)" node load/verify-pool.js
+load-server: ## Start the MCP HTTP server with stand-ins for yt-dlp and ffmpeg (no platform is called)
+	PATH="$(CURDIR)/load/stub:$$PATH" WHISPER_MODE= COOKIES_FILE_PATH= YT_DLP_SKIP_VERSION_CHECK=1 LOG_LEVEL=warn npm run --silent start:mcp:http
+load-test: ## Production mix of MCP tool calls at LOAD_RATE sessions per minute (requires make load-server)
+	$(K6_DOCKER) /scripts/mcp-mix.js
 
 prepare: lint-fix format ## Run lint, format
 
