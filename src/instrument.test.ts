@@ -343,12 +343,17 @@ describe('Sentry user from the gateway (#118)', () => {
   it('marks a call with lang or type as explicit, and keys another platform by its address', async () => {
     const userId = `sub-${randomUUID()}`;
     const vimeoUrl = 'https://vimeo.com/123456789';
+    const playlistUrl = 'https://www.youtube.com/playlist?list=PLsentryUser';
     // get_video_info has no `lang`, and the schema drops an unknown key (ADR 010).
     await callTool('get_transcript', { url: INFO_URL, lang: 'en' }, userId);
     await callTool('get_video_info', { url: vimeoUrl }, userId);
+    await callTool('get_playlist_transcripts', { url: playlistUrl }, userId);
     await Sentry.flush();
 
-    const [youtube, vimeo] = mockLogs.map(attributesOf);
+    const [youtube, vimeo, playlist] = mockLogs.map(attributesOf);
+    // A YouTube address without a video id: the key is the hash of the playlist address.
+    expect(playlist).toMatchObject({ tool: 'get_playlist_transcripts', vid: vidOf(playlistUrl) });
+    expect(JSON.stringify(playlist)).not.toContain('PLsentryUser');
     expect(youtube).toMatchObject({
       tool: 'get_transcript',
       explicit: true,

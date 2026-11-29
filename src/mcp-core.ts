@@ -623,6 +623,11 @@ async function withToolErrorHandling(
       // or the client left. The call keeps its own reason: a slow call that the edge cut and
       // that then timed out is still a timeout.
       const cancelled = call.ctx.mcpReq.signal.aborted;
+      // The video key of the stdout line. A call without a video id, such as a playlist or a
+      // video on another platform, gets the address hash, so every call with an address has a
+      // key. Both are 12 hex characters of a sha256. An input that names no supported
+      // platform is not a video, so it gets no key.
+      const vid = line.vid ?? (line.platform !== 'unknown' ? line.addr : undefined);
       Sentry.startNewTrace(() =>
         Sentry.logger.info('MCP tool call', {
           'user.id': userId,
@@ -635,11 +640,7 @@ async function withToolErrorHandling(
           ...(cancelled ? { cancelled: true } : {}),
           ...(answer ? { answer } : {}),
           ...(line.platform ? { platform: line.platform } : {}),
-          // A platform without a video id gets the address hash, so every call with an
-          // address has a key. Both are 12 hex characters of a sha256, as on stdout. An
-          // input that names no supported platform is not a video, so it gets no key.
-          ...(line.vid ? { vid: line.vid } : {}),
-          ...(!line.vid && line.addr && line.platform !== 'unknown' ? { vid: line.addr } : {}),
+          ...(vid ? { vid } : {}),
         })
       );
     }
