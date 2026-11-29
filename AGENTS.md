@@ -16,7 +16,7 @@ transcriptor-mcp is an MCP server (9 tools, 5 widgets) and a REST API. Both wrap
 ## Map
 
 - `src/mcp-core.ts`: the whole MCP surface (tools, prompts, resources, widget resources and CSP, `withToolErrorHandling`, the per-call log line).
-- `src/mcp.ts` is the stdio entry. `src/mcp-http.ts` is stateless Streamable HTTP for both protocol eras, 2026-07-28 and 2025 (`initialize`), through the SDK `createMcpHandler` ([ADR 001](docs/adr/001-stateless-streamable-http.md)). `src/rest-app.ts` is the REST API (5 of the 9 tools), built by `buildRestApp()`. `src/index.ts` starts it.
+- `src/mcp.ts` starts the stdio entry in `src/mcp-stdio.ts`. It serves both protocol eras through the SDK `serveStdio`. `src/mcp-http.ts` is stateless Streamable HTTP for both protocol eras, 2026-07-28 and 2025 (`initialize`), through the SDK `createMcpHandler` ([ADR 001](docs/adr/001-stateless-streamable-http.md)). `src/rest-app.ts` is the REST API (5 of the 9 tools), built by `buildRestApp()`. `src/index.ts` starts it.
 - `src/validation.ts`: the service layer shared by MCP and REST (URL and language checks, cache, auto-discovery in the original language, Whisper fallback, in-flight dedupe).
 - `src/youtube.ts`: the `yt-dlp`/`ffmpeg` runs, failure classification, cookies copies. The startup `yt-dlp --version` check is in `src/yt-dlp-check.ts`.
 - `src/errors.ts` (typed errors and caller texts), `src/subtitle-rate-limit.ts` (429 hold), `src/canary.ts`, `src/metrics.ts`, `src/cache.ts` (optional Redis), `src/whisper*.ts`.
@@ -48,7 +48,7 @@ For anything else that fits in one sentence, edit, run the gate and open the PR.
 - Infra failures are not "no subtitles". `bot_check`, `rate_limited`, `timeout` and `extractor` become 502. They must not start Whisper.
 - Caller-facing error texts reach users verbatim through MCP and REST. Never put these items in them: a command line, stderr, a cookies path, a proxy URL, an env var name or a route. Never put the words yt-dlp, ffmpeg, Whisper or Redis in them. Each text names exactly one next step. `src/errors.test.ts` checks part of this.
 - MCP schemas are zod v4 objects (`import { z } from 'zod'`), not strict ones, so the server drops an unknown argument key. `tools/list` shows the JSON Schema that the SDK makes from them, and `src/mcp-tools-contract.json` pins it ([ADR 010](docs/adr/010-zod-v4-tool-schemas.md)). SDK 2.x refuses `'zod/v3'` schemas.
-- stdout is JSON-RPC in stdio mode. Log to stderr. `createLoggerWithSentryBreadcrumbs` writes to stdout, so never give it to the stdio server.
+- stdout is JSON-RPC in stdio mode. Log to stderr. No network call runs before the first stdio answer: only the local `yt-dlp --version` runs before it ([ADR 001](docs/adr/001-stateless-streamable-http.md)). `createLoggerWithSentryBreadcrumbs` writes to stdout, so never give it to the stdio server.
 - Relative imports in `src/` end in `.js` (nodenext). `ui/` imports have no extension.
 - HTTP MCP is stateless. The server builds a new `McpServer` for each request, so shared state lives at module level. The process has no auth.
 - External contracts: metric names and labels, the per-call log line fields, the attributes of the Sentry log "MCP tool call" (ADR 008), cache key shapes, `ui://` URIs and the widget CSP. The widget CSP is in both `ui.csp` and `openai/widgetCSP`. A change to any of them silently breaks dashboards, alerts, analytics, cached entries or the published ChatGPT app. Never log raw URLs in the per-call line.

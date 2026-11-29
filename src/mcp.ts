@@ -1,12 +1,3 @@
-import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
-import { createMcpServer } from './mcp-core.js';
-import { checkYtDlpAtStartup } from './yt-dlp-check.js';
+import { startStdio } from './mcp-stdio.js';
 
-async function start() {
-  await checkYtDlpAtStartup();
-  const transport = new StdioServerTransport();
-  const server = createMcpServer();
-  await server.connect(transport);
-}
-
-await start();
+await startStdio();
