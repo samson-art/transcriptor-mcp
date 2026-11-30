@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-30
+
 ### Security
 
 - Before you upgrade: if you mount a cookies file (`COOKIES_FILE_PATH`), make sure that uid 1000 can read it. For example, give it mode 0644, or make uid 1000 its owner. If uid 1000 cannot read the file, for example a file with mode 0600 that belongs to root on a Linux host, every tool call fails with an internal error, and the log shows `EACCES` for the cookies file. The same applies to any other file or directory that you mount into the container. The home directory is now `/home/node`, not `/root`, so move a mount under `/root`, such as a cache at `/root/.cache`, to `/home/node`.
