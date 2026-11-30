@@ -64,4 +64,24 @@ describe('plugin skills', () => {
     const serverUrl = /export const SERVER_URL = '([^']+)'/.exec(site)?.[1];
     expect(mcp.mcpServers.transcriptor.url).toBe(serverUrl);
   });
+
+  // The OpenAI portal refused a ZIP without each of these (2026-11-30).
+  it('carries what the OpenAI portal needs to update the published plugin', () => {
+    const dir = path.join(root, 'plugin');
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8'));
+    const mcp = JSON.parse(fs.readFileSync(path.join(dir, 'mcp.json'), 'utf8'));
+    const listing = manifest.extensions['com.openai'].interface;
+    // The portal takes a ZIP for an existing plugin only under the id of that plugin.
+    expect(manifest.name).toBe('app-6a92e6e7ec10819189c404c0721c3207');
+    // Without the schema line, the portal does not see the MCP server of the package.
+    expect(mcp.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
+    expect(listing.displayName.length).toBeLessThanOrEqual(30);
+    expect(listing.shortDescription.length).toBeLessThanOrEqual(30);
+    for (const key of ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL']) {
+      expect(listing[key]).toMatch(/^https:\/\//);
+    }
+    for (const key of ['logo', 'composerIcon']) {
+      expect(fs.existsSync(path.join(dir, listing[key]))).toBe(true);
+    }
+  });
 });

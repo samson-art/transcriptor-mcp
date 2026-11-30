@@ -1,10 +1,29 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "transcriptor",
-  "version": "1.0.0",
+  "name": "app-6a92e6e7ec10819189c404c0721c3207",
+  "version": "1.1.0",
   "description": "Transcripts, quotes with timestamps, playlist digests and still frames from YouTube and 10 more video platforms.",
-  "author": { "name": "samson-art", "url": "https://transcriptor-mcp.org" },
+  "author": {
+    "name": "samson-art",
+    "url": "https://transcriptor-mcp.org"
+  },
   "homepage": "https://transcriptor-mcp.org",
   "repository": "https://github.com/samson-art/transcriptor-mcp",
-  "license": "MIT"
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Transcriptor",
+        "shortDescription": "Video transcripts and metadata",
+        "longDescription": "Search YouTube right in ChatGPT!\n\nTranscriptor provides your AI assistant with a transcript of a video along with its frames and metadata. Summarize, translate, quote, compare, break down the visuals.\n\nWorks with videos on 11 platforms: YouTube, Instagram, TikTok, Facebook, X/Twitter, Bilibili, VK, Twitch, Vimeo, Dailymotion and Reddit.",
+        "category": "Productivity",
+        "websiteURL": "https://transcriptor-mcp.org",
+        "supportURL": "https://github.com/samson-art/transcriptor-mcp/issues",
+        "privacyPolicyURL": "https://transcriptor-mcp.org/privacy/",
+        "termsOfServiceURL": "https://transcriptor-mcp.org/terms/",
+        "composerIcon": "./assets/composer-icon.png",
+        "logo": "./assets/logo.png"
+      }
+    }
+  }
 }
