@@ -1,5 +1,5 @@
 # Deno, the JS runtime for yt-dlp, at a fixed version (#135). Dependabot updates this tag.
-FROM denoland/deno:bin-2.9.8 AS deno
+FROM denoland/deno:bin-2.9.9 AS deno
 
 # ============================================
 # Stage 1: Build
