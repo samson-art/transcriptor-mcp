@@ -1327,6 +1327,13 @@ today to pay our respects to MCP, which
         () =>
           downloadPlaylistSubtitles('https://www.youtube.com/playlist?list=PLx', { lang: 'en' }),
       ],
+      [
+        'comments',
+        () =>
+          fetchYtDlpJson('https://www.youtube.com/watch?v=dQw4w9WgXcQ', undefined, [
+            '--write-comments',
+          ]),
+      ],
       ['search', () => searchVideos('mcp', 3)],
       ['audio', () => downloadAudio('https://www.youtube.com/watch?v=dQw4w9WgXcQ')],
       ['frame', () => captureVideoFrame('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 5)],
@@ -1686,6 +1693,24 @@ today to pay our respects to MCP, which
   });
 
   describe('fetchYtDlpJson and fetchVideoInfo', () => {
+    // yt-dlp takes the last value of an option, so the arguments of the caller must follow
+    // those of YT_DLP_EXTRA_ARGS. The comment limit depends on it (src/comments.ts).
+    it('puts the extra arguments after YT_DLP_EXTRA_ARGS and before the URL', async () => {
+      process.env.YT_DLP_EXTRA_ARGS = '--extractor-args youtube:player_client=web';
+      mockExecFileFailure('ERROR: something we have never seen');
+      const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+
+      try {
+        await fetchYtDlpJson(url, undefined, ['--extractor-args', 'youtube:max_comments=5']);
+      } finally {
+        delete process.env.YT_DLP_EXTRA_ARGS;
+      }
+
+      const args = execFileMock.mock.calls.at(-1)?.[1] as string[];
+      expect(args.slice(-3)).toEqual(['--extractor-args', 'youtube:max_comments=5', url]);
+      expect(args).toContain('youtube:player_client=web');
+    });
+
     beforeEach(() => {
       jest.clearAllMocks();
       delete process.env.YT_DLP_IGNORE_NO_FORMATS;

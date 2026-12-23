@@ -318,6 +318,19 @@ type YtDlpChapter = {
   title?: string;
 };
 
+/** One comment of a run with --write-comments (see src/comments.ts). */
+export type YtDlpComment = {
+  id?: string;
+  /** The id of the parent comment, or `root`. */
+  parent?: string;
+  author?: string;
+  text?: string;
+  like_count?: number | null;
+  timestamp?: number | null;
+  is_pinned?: boolean;
+  author_is_uploader?: boolean;
+};
+
 export type YtDlpVideoInfo = {
   id?: string;
   /** Only its emptiness is read: see rethrowRefusalWarning. */
@@ -348,6 +361,8 @@ export type YtDlpVideoInfo = {
   chapters?: YtDlpChapter[];
   subtitles?: Record<string, Array<{ ext?: string; url?: string }>>;
   automatic_captions?: Record<string, Array<{ ext?: string; url?: string }>>;
+  /** Only with --write-comments. Null when comments are turned off for the video. */
+  comments?: YtDlpComment[] | null;
 };
 
 export type VideoChapter = {
@@ -2214,10 +2229,11 @@ export async function searchVideos(
   }
 }
 
-// Exported for testing.
+/** One metadata run. `extraArgs` go after the env args, so yt-dlp takes them over those. */
 export async function fetchYtDlpJson(
   url: string,
-  logger?: FastifyBaseLogger
+  logger?: FastifyBaseLogger,
+  extraArgs: string[] = []
 ): Promise<YtDlpVideoInfo | null> {
   const { jsRuntimes, remoteComponents, cookiesFilePathFromEnv } = getYtDlpEnv();
 
@@ -2240,7 +2256,7 @@ export async function fetchYtDlpJson(
     { jsRuntimes, remoteComponents, cookiesFilePathFromEnv: cookiesPathToUse },
     { keepWarnings: true }
   );
-  const args = [...baseArgs, ...optionalArgs, url];
+  const args = [...baseArgs, ...optionalArgs, ...extraArgs, url];
 
   try {
     await logCookiesFileStatus(logger, cookiesFilePathFromEnv);
