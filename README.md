@@ -206,6 +206,8 @@ Five tools have an interactive interface: `get_transcript`, `get_video_info`, `g
 
 Each tool that takes a video accepts a link from these 11 platforms. The tool `search_videos` works with YouTube only, through yt-dlp `ytsearch`.
 
+Some videos on Vimeo and Reddit need a login, and the server has none. It then answers that the platform shows the content only to signed-in users. The server reads Vimeo through the embedded player, so a Vimeo result has no description, upload date or view count. A Vimeo video with copy protection gives its metadata and subtitles, but no frames.
+
 The server does not download video or audio files for you. It returns text, metadata, and single frames.
 
 ---

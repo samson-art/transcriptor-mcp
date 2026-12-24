@@ -29,3 +29,25 @@ export function extractPlatformFromUrl(url: string): string {
     return 'unknown';
   }
 }
+
+/** One Vimeo video: its page (also inside a channel, group or showcase) or its player. */
+const VIMEO_VIDEO_PATH =
+  /^\/(?:channels\/[^/]+\/|groups\/[^/]+\/videos\/|(?:album|showcase)\/[^/]+\/video\/|video\/)?(\d+)(?:\/([\da-f]{10}))?\/?$/;
+const VIMEO_HOSTS = new Set(['vimeo.com', 'www.vimeo.com', 'player.vimeo.com']);
+
+/**
+ * The address that yt-dlp opens for a caller's URL. It differs only for a Vimeo video: the
+ * page needs a login in yt-dlp, and the embedded player does not (ADR 011). `http` is on
+ * purpose: for `https` yt-dlp imitates a browser, and the player answers that with 403
+ * (measured 2026-12-24, yt-dlp 2026.12.12).
+ */
+export function toYtDlpUrl(url: string): string {
+  if (!URL.canParse(url)) return url;
+  const { hostname, pathname, searchParams } = new URL(url);
+  const match = VIMEO_HOSTS.has(hostname) ? VIMEO_VIDEO_PATH.exec(pathname) : null;
+  if (!match) return url;
+  // The hash of an unlisted video: without it the player refuses.
+  const hash = match[2] ?? searchParams.get('h');
+  const query = hash ? `?h=${encodeURIComponent(hash)}` : '';
+  return `http://player.vimeo.com/video/${match[1]}${query}`;
+}

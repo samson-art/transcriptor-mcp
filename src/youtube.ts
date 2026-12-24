@@ -22,7 +22,7 @@ import {
   recordSubtitleRequest,
   setYtDlpProcessGauges,
 } from './metrics.js';
-import { extractPlatformFromUrl } from './platform.js';
+import { extractPlatformFromUrl, toYtDlpUrl } from './platform.js';
 import {
   assertSubtitlesNotRateLimited,
   clearSubtitlesRateLimit,
@@ -127,7 +127,9 @@ async function execFileAsync(
       }
       options = { ...options, timeout: left };
     }
-    return await execFileRaw(file, args, options);
+    // Every yt-dlp run passes its URL last, so this one line covers them all (ADR 011).
+    const runArgs = file === 'yt-dlp' ? [...args.slice(0, -1), toYtDlpUrl(args.at(-1)!)] : args;
+    return await execFileRaw(file, runArgs, options);
   } finally {
     const next = processWaiters.shift();
     if (next) {
@@ -170,7 +172,7 @@ export type ExecFileErrorDetails = {
 /**
  * Ordered stderr patterns, first match wins. yt-dlp writes free-form English to
  * stderr, so this is a heuristic. A miss costs a vaguer message and an `unknown`
- * metric label. A match can end a call: the infra classes, `private` and `unavailable`
+ * metric label. A match can end a call: the infra classes and VIDEO_GONE_REASONS
  * stop a transcript call before its fallback (#117). Keep those patterns narrow.
  */
 const YT_DLP_FAILURE_PATTERNS: ReadonlyArray<[YtDlpFailureReason, RegExp]> = [
@@ -192,6 +194,14 @@ const YT_DLP_FAILURE_PATTERNS: ReadonlyArray<[YtDlpFailureReason, RegExp]> = [
     'geo_blocked',
     /available in your country|geo.?restricted|blocked it in your country|ip address is blocked/i,
   ],
+  // The platform wants a login that this server does not have (#202). Vimeo: the API client, a
+  // video that plays only on selected sites, and 401 from the player. Reddit: any post page.
+  [
+    'login_required',
+    /client only works when logged-in|account authentication is required|cannot download embed-only video|\[vimeo\] \d+: unable to download webpage: http error 401/i,
+  ],
+  // Before `extractor`, which also matches the "Unable to download webpage" of this one.
+  ['unavailable', /\[vimeo\] \d+: unable to download webpage: http error 404/i],
   [
     'extractor',
     /nsig extraction failed|unable to extract|requested format is not available|unable to download (?:webpage|api page)|failed to parse json|unexpected response from webpage/i,
@@ -2266,6 +2276,8 @@ export async function fetchYtDlpJson(
     try {
       const data = JSON.parse(trimmed) as YtDlpVideoInfo;
       rethrowRefusalWarning(data, stderr);
+      // yt-dlp names the player here. The caller gets the page that it asked for (ADR 011).
+      if (toYtDlpUrl(url) !== url) data.webpage_url = url;
       return data;
     } catch (parseError) {
       if (parseError instanceof HttpError) throw parseError;

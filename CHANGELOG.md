@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Vimeo links work again (#202). yt-dlp now needs a login for a Vimeo page, so each call for `vimeo.com/<id>` failed. The server now opens the embedded player of the video, which needs no login. The result still has the link that the caller sent. The player gives no description, upload date or view count. A video with copy protection (DRM) gives no frames. The server opens the player over `http`, without encryption, because the player refuses yt-dlp over `https` ([ADR 011](docs/adr/011-vimeo-through-the-player.md)). If your cookies file has Vimeo cookies, remove them.
+- A video that needs a login now gets its own answer: the platform shows it only to signed-in users or on selected sites, and a retry does not help. Before this, the caller heard that the cause was unknown and to retry once. This covers Vimeo and Reddit.
+- A removed Vimeo video is now `unavailable` (404). Before this, it was `extractor` (502), a fault of the server.
+
+### Changed
+
+- The label `reason` of `mcp_tool_errors_total` and the field `reason` of the "MCP tool call" log line have a new value, `login_required`. Before, most of these calls had the value `not_found`.
+
 ## [1.6.0] - 2026-11-30
 
 ### Security
