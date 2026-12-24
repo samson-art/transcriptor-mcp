@@ -127,9 +127,7 @@ async function execFileAsync(
       }
       options = { ...options, timeout: left };
     }
-    // Every yt-dlp run passes its URL last, so this one line covers them all (ADR 011).
-    const runArgs = file === 'yt-dlp' ? [...args.slice(0, -1), toYtDlpUrl(args.at(-1)!)] : args;
-    return await execFileRaw(file, runArgs, options);
+    return await execFileRaw(file, file === 'yt-dlp' ? await withYtDlpUrl(args) : args, options);
   } finally {
     const next = processWaiters.shift();
     if (next) {
@@ -139,6 +137,23 @@ async function execFileAsync(
     }
     syncProcessGauges();
   }
+}
+
+/**
+ * Every yt-dlp run passes its URL last, so one place changes it for them all (ADR 011). With a
+ * Vimeo login in the cookies file, the page works and shows more than the player, so it stays.
+ * That also keeps the login off http. yt-dlp looks for the same cookie, `vimeo`.
+ */
+async function withYtDlpUrl(args: string[]): Promise<string[]> {
+  const url = args.at(-1) ?? '';
+  const runUrl = toYtDlpUrl(url);
+  if (runUrl === url) return args;
+  const cookiesAt = args.indexOf('--cookies');
+  const cookies = cookiesAt >= 0 ? await readFile(args[cookiesAt + 1], 'utf8') : '';
+  const signedIn = /^(?:#HttpOnly_)?\.?(?:www\.)?vimeo\.com\t(?:[^\t\n]*\t){4}vimeo\t/m.test(
+    cookies
+  );
+  return signedIn ? args : [...args.slice(0, -1), runUrl];
 }
 
 /**

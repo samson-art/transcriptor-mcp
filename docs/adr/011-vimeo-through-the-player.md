@@ -20,8 +20,8 @@ A second public video also gave its metadata through the third address. The diff
 
 ## Decision
 
-- `toYtDlpUrl` in `src/platform.ts` changes the URL of one Vimeo video to `http://player.vimeo.com/video/<id>`. It keeps the hash of an unlisted video as `?h=`. It does not change any other URL.
-- `execFileAsync` in `src/youtube.ts` applies it to the last argument of each yt-dlp run. Cache keys, the caption hold, the log line and the `url` of a result keep the URL of the caller.
+- `toYtDlpUrl` in `src/platform.ts` changes the URL of one Vimeo video to `http://player.vimeo.com/video/<id>`. It does not change any other URL. A link with the hash of an unlisted video also stays as it is: the hash is enough to open the video, so it must not travel without encryption.
+- `execFileAsync` in `src/youtube.ts` applies it to the last argument of each yt-dlp run. It does not apply it when the cookies file has a Vimeo login (the cookie `vimeo`): the page then works, and it shows more than the player. Cache keys, the caption hold, the log line and the `url` of a result keep the URL of the caller.
 - `fetchYtDlpJson` puts the URL of the caller back into `webpage_url`, so no result names the player.
 - The class `login_required` covers the videos that still need a login, on Vimeo and on Reddit. It is in `VIDEO_GONE_REASONS`, so no fallback run follows.
 
@@ -37,7 +37,7 @@ A second public video also gave its metadata through the third address. The diff
 - The player gives no description, upload date or view count.
 - Some Vimeo videos have DRM (copy protection). One of the two test videos has it. The server reads the metadata and subtitles of such a video, but gives no frame and no speech-to-text. yt-dlp refuses these streams, and the server does not work around that.
 - The request to the player has no encryption. A person on the network path can see the video id, and can change the answer. The changed answer can hold wrong text or another stream address.
-- yt-dlp gets the cookies file in each run. If that file has a Vimeo cookie without the `Secure` flag, yt-dlp sends it without encryption. Do not put Vimeo cookies in the file.
+- An unlisted Vimeo video still needs a login.
 - A video whose owner does not allow the player on other sites still fails.
 - `ondemand`, `event` and `review` pages do not change, and they can need a login.
 

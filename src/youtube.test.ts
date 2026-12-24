@@ -1402,6 +1402,25 @@ today to pay our respects to MCP, which
       expect(new Set(opened())).toEqual(new Set([youtubeUrl]));
     });
 
+    it.each([
+      ['a Vimeo login', '.vimeo.com\tTRUE\t/\tTRUE\t1999999999\tvimeo\tsession', page],
+      ['an HttpOnly login', '#HttpOnly_.vimeo.com\tTRUE\t/\tTRUE\t1999999999\tvimeo\ts', page],
+      ['no Vimeo login', '.vimeo.com\tTRUE\t/\tTRUE\t1999999999\tvuid\tx', player],
+      ['a login of another site', '.notvimeo.com\tTRUE\t/\tTRUE\t1999999999\tvimeo\tx', player],
+    ])('with %s in the cookies file, opens the right address', async (_name, line, expected) => {
+      const cookies = join(tmpdir(), 'cookies_vimeo_player.txt');
+      await writeFile(cookies, `# Netscape HTTP Cookie File\n${line}\n`);
+      process.env.COOKIES_FILE_PATH = cookies;
+      try {
+        mockExecFileSuccess(JSON.stringify({ id: '76979871' }));
+        await fetchYtDlpJson(page);
+        expect(opened()).toEqual([expected]);
+      } finally {
+        delete process.env.COOKIES_FILE_PATH;
+        await unlink(cookies);
+      }
+    });
+
     it('gives the caller the page of the video, not the player', async () => {
       mockExecFileSuccess(JSON.stringify({ id: '76979871', title: 'T', webpage_url: player }));
       await expect(fetchVideoInfo(page)).resolves.toMatchObject({ webpageUrl: page });

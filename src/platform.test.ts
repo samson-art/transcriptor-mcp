@@ -5,20 +5,25 @@ describe('toYtDlpUrl', () => {
     ['https://vimeo.com/76979871', 'http://player.vimeo.com/video/76979871'],
     ['https://www.vimeo.com/76979871/', 'http://player.vimeo.com/video/76979871'],
     ['https://vimeo.com/76979871?share=copy#t=10s', 'http://player.vimeo.com/video/76979871'],
-    [
-      'https://vimeo.com/76979871/0a1b2c3d4e',
-      'http://player.vimeo.com/video/76979871?h=0a1b2c3d4e',
-    ],
     ['https://vimeo.com/channels/staffpicks/76979871', 'http://player.vimeo.com/video/76979871'],
     ['https://vimeo.com/groups/shorts/videos/76979871', 'http://player.vimeo.com/video/76979871'],
     ['https://vimeo.com/showcase/123/video/76979871', 'http://player.vimeo.com/video/76979871'],
     ['https://vimeo.com/album/123/video/76979871', 'http://player.vimeo.com/video/76979871'],
     [
-      'https://player.vimeo.com/video/76979871?h=0a1b2c3d4e&autoplay=1',
-      'http://player.vimeo.com/video/76979871?h=0a1b2c3d4e',
+      'https://player.vimeo.com/video/76979871?autoplay=1',
+      'http://player.vimeo.com/video/76979871',
     ],
   ])('sends the Vimeo video %s to the player', (url, expected) => {
     expect(toYtDlpUrl(url)).toBe(expected);
+  });
+
+  // The hash opens an unlisted video, so it must not leave over http.
+  it.each([
+    'https://vimeo.com/76979871/0a1b2c3d4e',
+    'https://vimeo.com/76979871?h=0a1b2c3d4e',
+    'https://player.vimeo.com/video/76979871?h=0a1b2c3d4e&autoplay=1',
+  ])('keeps the unlisted link %s off http', (url) => {
+    expect(toYtDlpUrl(url)).toBe(url);
   });
 
   it.each([
