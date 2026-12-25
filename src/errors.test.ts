@@ -23,6 +23,7 @@ const REASONS: YtDlpFailureReason[] = [
   'private',
   'age_restricted',
   'unavailable',
+  'login_required',
   'unknown',
 ];
 
@@ -103,6 +104,14 @@ describe('caller-facing texts', () => {
         /details \(title, description, thumbnail\) may still be readable/
       );
     }
+  });
+
+  it('answers a login wall as a fact about the video, with no retry (#202)', () => {
+    const err = new YtDlpError('login_required');
+    expect(err.statusCode).toBe(404);
+    expect(err.message).toMatch(/signed-in/);
+    expect(err.message).toMatch(/do not retry/i);
+    expect(err.message).not.toMatch(/retry once|cookie/i);
   });
 
   it('says which platforms a URL may come from', () => {
