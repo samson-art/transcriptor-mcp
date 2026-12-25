@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The label `reason` of `mcp_tool_errors_total` and the field `reason` of the "MCP tool call" log line have a new value, `login_required`. Before, most of these calls had the value `not_found`.
+- Privacy Policy 1.5 for the hosted Service, effective January 29, 2027 (#202). Section 11 now names one exception to encryption in transit: the request for the page of the Vimeo player. No other section changes.
 
 ## [1.6.0] - 2026-11-30
 
