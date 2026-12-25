@@ -1,10 +1,10 @@
 # Privacy Policy — Transcriptor MCP (hosted service)
 
-**Version:** 1.4
-**Last updated:** November 13, 2026
-**Effective date:** December 14, 2026
+**Version:** 1.5
+**Last updated:** December 25, 2026
+**Effective date:** January 29, 2027
 
-Version 1.2 applies from December 4, 2026 until this version takes effect. If you buy the paid plan before December 14, 2026, the parts of this version about payment apply to you from the moment you buy.
+Version 1.4 applies until this version takes effect. This version changes only section 11: it names one request that our server sends without encryption.
 
 Companion document: [Terms of Service](./TERMS_OF_SERVICE.md). "Output" has the meaning given to it in section 3 of the Terms.
 
@@ -111,7 +111,9 @@ We hold no contact details for the people who appear in videos, so we cannot not
 
 The Service is not directed at children and we do not knowingly process their data; the minimum age is in the [Terms of Service](./TERMS_OF_SERVICE.md).
 
-Traffic is encrypted in transit and access to our systems is restricted. We hold no security certification, and no online service can be guaranteed secure. Where a personal data breach occurs we notify the AEPD within 72 hours where Article 33 GDPR requires it, and tell affected users without undue delay where the risk to them is high. Report a security problem to legal@transcriptor-mcp.org.
+Traffic is encrypted in transit, with one exception. For a Vimeo video, our server requests the page of the Vimeo player without encryption, because Vimeo refuses the encrypted request of our server. Someone on the network path between our server and Vimeo can see which video our server requests, and can see or change the answer. The request holds no identifier of yours. If your link holds the access code of an unlisted video, our server does not send this request.
+
+Access to our systems is restricted. We hold no security certification, and no online service can be guaranteed secure. Where a personal data breach occurs we notify the AEPD within 72 hours where Article 33 GDPR requires it, and tell affected users without undue delay where the risk to them is high. Report a security problem to legal@transcriptor-mcp.org.
 
 ## 12. Changes and contact
 

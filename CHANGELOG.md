@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Privacy Policy 1.5 for the hosted Service, effective January 29, 2027 (#202). Section 11 now names one exception to encryption in transit: the request for the page of the Vimeo player. No other section changes.
+
 ## [1.6.0] - 2026-11-30
 
 ### Security
