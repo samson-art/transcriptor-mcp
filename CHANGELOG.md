@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-25
+
 ### Fixed
 
 - Vimeo links work again (#202). yt-dlp now needs a login for a Vimeo page, so each call for `vimeo.com/<id>` failed. The server now opens the embedded player of the video, which needs no login. The result still has the link that the caller sent. The player gives no description, upload date or view count. A video with copy protection (DRM) gives no frames. The server opens the player over `http`, without encryption, because the player refuses yt-dlp over `https` ([ADR 011](docs/adr/011-vimeo-through-the-player.md)). Two cases do not use the player: a link with the secret hash of an unlisted video, because the hash must not travel without encryption, and a server whose cookies file has a Vimeo login.

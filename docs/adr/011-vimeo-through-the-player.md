@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-24
-- Sources: #202, CHANGELOG (Unreleased)
+- Sources: #202, CHANGELOG (1.6.1)
 
 ## Context
 
