@@ -98,11 +98,11 @@ describe('comments', () => {
       await validateAndFetchComments({
         url: VIDEO_ID,
         order: 'newest',
-        maxComments: 500,
+        maxComments: 300,
         includeReplies: true,
       });
 
-      expect(extractorArgs()).toBe('youtube:comment_sort=new;max_comments=500,all,all,10,all');
+      expect(extractorArgs()).toBe('youtube:comment_sort=new;max_comments=300,all,all,10,all');
     });
 
     it.each([

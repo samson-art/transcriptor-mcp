@@ -7,11 +7,11 @@ import { fetchYtDlpJson, type YtDlpComment } from './youtube.js';
 
 export const COMMENTS_DEFAULT_LIMIT = 100;
 /**
- * The hard limit of one call. YouTube gives about 20 comments per request, so the time grows
- * with the number. On 2026-12-22, 977 top-level comments took 18 s, and 200 comments with
- * replies took 8 s. The run has the 60 s of YT_DLP_TIMEOUT.
+ * The hard limit of one call. It keeps the answer small enough for the context of the model: the
+ * client gets the text and the structured content. On 2026-12-26, 300 comments with replies were
+ * 46k characters of text and 94k characters of structured content, and took 13 s.
  */
-export const COMMENTS_MAX_LIMIT = 1000;
+export const COMMENTS_MAX_LIMIT = 300;
 /** Without this, one long thread at the top can use the whole limit. */
 export const COMMENTS_REPLIES_PER_THREAD = 10;
 
@@ -51,7 +51,10 @@ export type VideoCommentsResult = {
   comments: VideoComment[];
   /** How many comments the run read, before `query` and `videoAuthorOnly`. */
   fetchedCount: number;
-  /** The run stopped at the limit, so the video can have more comments. */
+  /**
+   * The run stopped at the limit, so the video can have more comments. False does not mean that
+   * the run read everything: it reads at most COMMENTS_REPLIES_PER_THREAD replies per comment.
+   */
   limitReached: boolean;
   commentsDisabled: boolean;
 };

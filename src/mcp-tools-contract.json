@@ -962,10 +962,10 @@
         },
         "maxComments": {
           "default": 100,
-          "description": "How many comments to read, replies included: 1 to 1000 (default 100). A large number takes longer",
+          "description": "How many comments to read, replies included: 1 to 300 (default 100). A large number takes longer",
           "type": "integer",
           "minimum": 1,
-          "maximum": 1000
+          "maximum": 300
         },
         "includeReplies": {
           "description": "Also read replies, up to 10 per comment (default false). The video author often answers in replies",
@@ -1064,7 +1064,7 @@
         },
         "limitReached": {
           "type": "boolean",
-          "description": "true: the video can have more comments"
+          "description": "true: the call stopped at maxComments, so the video can have more comments. false does not mean that the call read everything: it reads at most 10 replies per comment, and none without includeReplies"
         },
         "commentsDisabled": {
           "type": "boolean"

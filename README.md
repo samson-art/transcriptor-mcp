@@ -168,14 +168,14 @@ Input:
 
 - `url` — a link to one YouTube video, or a video ID. A playlist or channel link gets an input error
 - `order` — `top` (default) or `newest`
-- `maxComments` — how many comments to read, from 1 to 1000. The default is 100
+- `maxComments` — how many comments to read, from 1 to 300. The default is 100
 - `includeReplies` — `true` also reads replies, up to 10 per comment. The default is `false`
 - `query` — return only comments that contain this text
 - `videoAuthorOnly` — `true` returns only comments of the video author
 
 `query` and `videoAuthorOnly` filter the comments that the call read, not all comments of the video.
 
-Response: `videoId`, `url`, `comments`, `fetchedCount`, `limitReached`, and `commentsDisabled`. Each comment has `id`, `parentId`, `author`, `text`, `likeCount`, `publishedDate` (approximate), `isPinned`, and `isVideoAuthor`. When the video has comments turned off, the list is empty and `commentsDisabled` is `true`.
+Response: `videoId`, `url`, `comments`, `fetchedCount`, `limitReached`, and `commentsDisabled`. When `limitReached` is `true`, the call stopped at `maxComments`. `false` does not mean that the call read everything, because it reads at most 10 replies per comment. Each comment has `id`, `parentId`, `author`, `text`, `likeCount`, `publishedDate` (approximate), `isPinned`, and `isVideoAuthor`. When the video has comments turned off, the list is empty and `commentsDisabled` is `true`.
 
 #### `open_subtitle_file` (app only)
 

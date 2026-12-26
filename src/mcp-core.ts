@@ -474,7 +474,11 @@ const commentsOutputSchema = z.object({
     })
   ),
   fetchedCount: z.number().describe('How many comments the call read, before the filters'),
-  limitReached: z.boolean().describe('true: the video can have more comments'),
+  limitReached: z
+    .boolean()
+    .describe(
+      `true: the call stopped at maxComments, so the video can have more comments. false does not mean that the call read everything: it reads at most ${COMMENTS_REPLIES_PER_THREAD} replies per comment, and none without includeReplies`
+    ),
   commentsDisabled: z.boolean(),
 });
 

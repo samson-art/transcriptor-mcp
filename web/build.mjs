@@ -166,8 +166,8 @@ function renderLlmsTxt() {
 > One MCP server that gives Claude, ChatGPT, Cursor and any MCP client transcripts, chapters, metadata and still frames from YouTube and 10 more video platforms.
 
 Endpoint: ${SERVER_URL} (Streamable HTTP; OAuth 2.1 browser sign-in on first connection, no static API keys).
-Eight read-only tools; four of them render interactive widgets in clients that support MCP Apps or the ChatGPT Apps SDK.
-Platforms: YouTube, Twitter/X, Instagram, TikTok, Twitch, Vimeo, Facebook, Bilibili, VK, Dailymotion, Reddit. Search is YouTube only.
+Nine read-only tools; four of them render interactive widgets in clients that support MCP Apps or the ChatGPT Apps SDK.
+Platforms: YouTube, Twitter/X, Instagram, TikTok, Twitch, Vimeo, Facebook, Bilibili, VK, Dailymotion, Reddit. Search and comments are YouTube only.
 The server returns text, metadata and single still frames. It never returns video or audio files.
 Self-host (MIT): docker run --rm -p 4200:4200 artsamsonov/transcriptor-mcp:latest
 
