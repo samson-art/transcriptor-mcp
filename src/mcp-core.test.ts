@@ -12,6 +12,7 @@ import {
   ValidationError,
   YtDlpError,
 } from './errors.js';
+import * as comments from './comments.js';
 import { createMcpServer } from './mcp-core.js';
 import { mcpToolCallsTotal, renderPrometheus } from './metrics.js';
 import * as youtube from './youtube.js';
@@ -82,6 +83,11 @@ jest.mock('./youtube.js', () => ({
   searchVideos: jest.fn(),
 }));
 
+jest.mock('./comments.js', () => ({
+  ...jest.requireActual<typeof import('./comments.js')>('./comments.js'),
+  validateAndFetchComments: jest.fn(),
+}));
+
 jest.mock('./validation.js', () => ({
   // The real ones: the hint's ranking is the behaviour under test, not a stub's.
   preferredTrackOrder:
@@ -103,6 +109,7 @@ const downloadPlaylistSubtitlesMock = youtube.downloadPlaylistSubtitles as jest.
 const detectSubtitleFormatMock = youtube.detectSubtitleFormat as jest.Mock;
 const parseSubtitlesMock = youtube.parseSubtitles as jest.Mock;
 const searchVideosMock = youtube.searchVideos as jest.Mock;
+const validateAndFetchCommentsMock = comments.validateAndFetchComments as jest.Mock;
 
 const normalizeVideoInputMock = validation.normalizeVideoInput as jest.Mock;
 const sanitizeLangMock = validation.sanitizeLang as jest.Mock;
@@ -609,7 +616,7 @@ describe('mcp-core tools', () => {
     it('should have both source series of every tool before its first call (#115)', async () => {
       const server = createMcpServer() as any;
       const tools = [...(server.tools as Map<string, unknown>).keys()];
-      expect(tools).toHaveLength(9);
+      expect(tools).toHaveLength(10);
       const series = (await mcpToolCallsTotal.get()).values.map(
         (v) => `${v.labels.tool}/${v.labels.source}`
       );
@@ -1027,6 +1034,48 @@ describe('mcp-core tools', () => {
       // Exact: the timestamp is the only thing that tells the caller which retry is worth
       // making, and the tool's own sentence never had it.
       expect(result.content[0].text).toBe(thrown);
+    });
+  });
+
+  describe('get_comments', () => {
+    const input = { url: 'https://youtu.be/dQw4w9WgXcQ', maxComments: 5, query: 'fix' };
+
+    it('returns the comments as text and as structured content', async () => {
+      const found = {
+        videoId: 'dQw4w9WgXcQ',
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        comments: [
+          {
+            id: 'c1',
+            parentId: null,
+            author: '@viewer',
+            text: 'The fix is at 4:12',
+            likeCount: 7,
+            publishedDate: null,
+            isPinned: false,
+            isVideoAuthor: false,
+          },
+        ],
+        fetchedCount: 5,
+        limitReached: true,
+        commentsDisabled: false,
+      };
+      validateAndFetchCommentsMock.mockResolvedValue(found);
+
+      const result = await getTool(createMcpServer(), 'get_comments')(input, toolCtx());
+
+      expect(validateAndFetchCommentsMock).toHaveBeenCalledWith(input, expect.anything());
+      expect(result.structuredContent).toEqual(found);
+      expect(result.content[0].text).toContain('@viewer, 7 likes: The fix is at 4:12');
+    });
+
+    it('answers a refused link with its text', async () => {
+      validateAndFetchCommentsMock.mockRejectedValue(new ValidationError('YouTube videos only'));
+
+      const result = await getTool(createMcpServer(), 'get_comments')(input, toolCtx());
+
+      expect(result).toMatchObject({ isError: true });
+      expect(result.content[0].text).toBe('YouTube videos only');
     });
   });
 

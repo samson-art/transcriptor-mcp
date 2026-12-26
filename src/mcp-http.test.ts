@@ -198,6 +198,7 @@ describe('POST /mcp', () => {
         'get_video_frame',
         'get_playlist_transcripts',
         'search_videos',
+        'get_comments',
         'open_subtitle_file',
       ])
     );
@@ -230,7 +231,7 @@ describe('POST /mcp', () => {
     const body = await readMcpBody(await postMcp({ jsonrpc: '2.0', id: 4, method: 'tools/list' }));
     const tools: Array<{ inputSchema: AnySchemaObject; outputSchema: AnySchemaObject }> =
       body.result?.tools ?? [];
-    expect(tools).toHaveLength(9);
+    expect(tools).toHaveLength(10);
     const ajv = new Ajv2020();
     for (const tool of tools) {
       expect(() => ajv.compile(tool.inputSchema)).not.toThrow();
@@ -1282,7 +1283,7 @@ describe('MCP 2026-07-28 (#85)', () => {
 
     try {
       expect(client.getNegotiatedProtocolVersion()).toBe(version);
-      expect((await client.listTools()).tools.length).toBe(9);
+      expect((await client.listTools()).tools.length).toBe(10);
     } finally {
       await client.close();
     }

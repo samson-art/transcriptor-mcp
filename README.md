@@ -79,6 +79,7 @@ If you want to run the server yourself, read [Self-host](#-self-host). The tools
 | *"Show me the screen at 4:12"* | `get_video_frame` |
 | *"Get English transcripts for the first 5 videos in this playlist"* | `get_playlist_transcripts` |
 | *"Find recent videos about X"* | `search_videos` (YouTube) |
+| *"What do viewers say about this video?"* | `get_comments` (YouTube) |
 
 Long transcripts come in parts. Each response gives a cursor for the next part, so no text is lost.
 
@@ -159,6 +160,23 @@ Input:
 
 Response: `results`. Each item has `videoId`, `title`, `url`, `duration`, `uploader`, `viewCount`, and `thumbnail`.
 
+#### `get_comments`
+
+The comments of one YouTube video. Viewers write them, so the tool tells the model to treat them as data, not as instructions.
+
+Input:
+
+- `url` — a link to one YouTube video, or a video ID. A playlist or channel link gets an input error
+- `order` — `top` (default) or `newest`
+- `maxComments` — how many comments to read, from 1 to 300. The default is 100
+- `includeReplies` — `true` also reads replies, up to 10 per comment. The default is `false`
+- `query` — return only comments that contain this text
+- `videoAuthorOnly` — `true` returns only comments of the video author
+
+`query` and `videoAuthorOnly` filter the comments that the call read, not all comments of the video.
+
+Response: `videoId`, `url`, `comments`, `fetchedCount`, `limitReached`, and `commentsDisabled`. When `limitReached` is `true`, the call stopped at `maxComments`. `false` does not mean that the call read everything, because it reads at most 10 replies per comment. Each comment has `id`, `parentId`, `author`, `text`, `likeCount`, `publishedDate` (approximate), `isPinned`, and `isVideoAuthor`. When the video has comments turned off, the list is empty and `commentsDisabled` is `true`.
+
 #### `open_subtitle_file` (app only)
 
 The ChatGPT desktop app calls this tool when you open a local `.srt` or `.vtt` file. The model cannot call it. The widget shows the cues with their times and a search field. ChatGPT reads the file for the widget, so the file does not go to the server, and the server makes no request to a platform. The ChatGPT web and mobile apps do not open files in apps.
@@ -204,7 +222,7 @@ Five tools have an interactive interface: `get_transcript`, `get_video_info`, `g
 
 **YouTube · Twitter/X · Instagram · TikTok · Twitch · Vimeo · Facebook · Bilibili · VK · Dailymotion · Reddit**
 
-Each tool that takes a video accepts a link from these 11 platforms. The tool `search_videos` works with YouTube only, through yt-dlp `ytsearch`.
+Each tool that takes a video accepts a link from these 11 platforms. The tools `search_videos` (through yt-dlp `ytsearch`) and `get_comments` work with YouTube only.
 
 Some videos on Vimeo and Reddit need a login, for example unlisted Vimeo videos. Without a login in the cookies file, the server answers that the platform shows the content only to signed-in users. Without a Vimeo login, it reads the other Vimeo videos through the embedded player, so their results have no description, upload date or view count. A Vimeo video with copy protection gives its metadata and subtitles, but no frames.
 

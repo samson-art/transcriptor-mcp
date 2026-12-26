@@ -42,6 +42,7 @@ const EXPECTED_TOOLS = [
   'get_video_frame',
   'get_playlist_transcripts',
   'search_videos',
+  'get_comments',
   // App only: ChatGPT desktop opens a local .srt or .vtt file in it (#76).
   'open_subtitle_file',
 ];

@@ -24,7 +24,7 @@ If GitHub is not your thing: [contact@transcriptor-mcp.org](mailto:contact@trans
 ## Connect and usage help
 
 - [How to connect](/#connect) — a ready snippet for each supported client.
-- [What you can ask](/#ask) — the eight tools with example prompts.
+- [What you can ask](/#ask) — the nine tools with example prompts.
 - [README](https://github.com/samson-art/transcriptor-mcp#readme) — full
   documentation, self-hosting included.
 
@@ -34,7 +34,7 @@ If GitHub is not your thing: [contact@transcriptor-mcp.org](mailto:contact@trans
   the hosted image is rebuilt with a fresh yt-dlp soon after each yt-dlp release.
 - Private, members-only, age-gated and geo-blocked videos are not supported.
 - Very long transcripts arrive in pages — ask for the next page.
-- `search_videos` searches YouTube only.
+- `search_videos` and `get_comments` work with YouTube only.
 
 ## Account and sign-in
 

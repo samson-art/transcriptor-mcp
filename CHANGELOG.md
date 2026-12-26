@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The new tool `get_comments` returns the comments of one YouTube video (#200). Before this, `get_video_info` gave only the number of comments. The caller sets the order (`top` or `newest`), the number of comments (default 100, at most 300), and whether replies come too. `query` and `videoAuthorOnly` filter the comments that the call read. One call makes one yt-dlp run, under the same process cap and queue as the other tools, and no other tool reads comments. The tool accepts a link to one video only, because yt-dlp reads the comments of every video on a playlist or channel page. A video with comments turned off gets an answer that says so.
+
 ## [1.6.1] - 2026-12-25
 
 ### Fixed
