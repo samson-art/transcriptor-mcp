@@ -83,6 +83,7 @@ Read the ADR before you change the code it names. If you make or reverse a decis
 - [008](docs/adr/008-sentry-user-from-gateway-id.md): Sentry counts users from one Sentry log per tool call, with an HMAC of the gateway user id. No Sentry event gets the id. Off without `SENTRY_USER_HASH_SECRET`.
 - [009](docs/adr/009-supported-extractors-only.md): each yt-dlp run loads only the extractors of the 11 supported platforms. Short links that only the generic extractor opens are not accepted.
 - [010](docs/adr/010-zod-v4-tool-schemas.md): tool schemas are zod v4 objects that drop unknown keys, and `tools/list` shows the JSON Schema of the SDK without changes.
+- [011](docs/adr/011-vimeo-through-the-player.md): yt-dlp opens a Vimeo video through its embedded player, over `http`. `execFileAsync` changes the URL, and results keep the URL of the caller.
 
 ## Autonomy
 

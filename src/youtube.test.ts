@@ -60,6 +60,17 @@ describe('youtube', () => {
     resetStreamLookupsForTests();
   });
 
+  function mockExecFileSuccess(stdout: string) {
+    execFileMock.mockImplementation(
+      (
+        _file: string,
+        _args: string[],
+        _options: unknown,
+        callback: (error: Error | null, result: { stdout: string; stderr: string }) => void
+      ) => callback(null, { stdout, stderr: '' })
+    );
+  }
+
   /** yt-dlp exits non-zero with this on stderr. `promisify` drops everything after the error. */
   function mockExecFileFailure(stderr: string, code: number | null = 1, signal?: string) {
     execFileMock.mockImplementation(
@@ -1367,6 +1378,78 @@ today to pay our respects to MCP, which
     });
   });
 
+  describe('Vimeo through the player (ADR 011)', () => {
+    const page = 'https://vimeo.com/76979871';
+    const player = 'http://player.vimeo.com/video/76979871';
+    /** The last argument of each yt-dlp run: the address that it opens. */
+    const opened = () =>
+      execFileMock.mock.calls
+        .filter(([file]) => file === 'yt-dlp')
+        .map(([, args]) => (args as string[]).at(-1));
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it.each<[string, (url: string) => Promise<unknown>]>([
+      ['captions', (url) => downloadSubtitles(url, 'official', 'en')],
+      ['video info', (url) => fetchYtDlpJson(url)],
+      ['audio', (url) => downloadAudio(url)],
+      ['a frame', (url) => captureVideoFrame(url, 1)],
+      ['a playlist', (url) => downloadPlaylistSubtitles(url, { type: 'official', lang: 'en' })],
+    ])('opens the player for %s, and leaves YouTube alone', async (_name, run) => {
+      mockExecFileFailure('ERROR: something we have never seen');
+      await run(page).catch(() => {});
+      expect(opened().length).toBeGreaterThan(0);
+      expect(new Set(opened())).toEqual(new Set([player]));
+
+      execFileMock.mockClear();
+      const youtubeUrl = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+      await run(youtubeUrl).catch(() => {});
+      expect(new Set(opened())).toEqual(new Set([youtubeUrl]));
+    });
+
+    it.each([
+      ['a Vimeo login', '.vimeo.com\tTRUE\t/\tTRUE\t1999999999\tvimeo\tsession', page],
+      ['an HttpOnly login', '#HttpOnly_.vimeo.com\tTRUE\t/\tTRUE\t1999999999\tvimeo\ts', page],
+      ['no Vimeo login', '.vimeo.com\tTRUE\t/\tTRUE\t1999999999\tvuid\tx', player],
+      ['a login of another site', '.notvimeo.com\tTRUE\t/\tTRUE\t1999999999\tvimeo\tx', player],
+    ])('with %s in the cookies file, opens the right address', async (_name, line, expected) => {
+      const cookies = join(tmpdir(), 'cookies_vimeo_player.txt');
+      await writeFile(cookies, `# Netscape HTTP Cookie File\n${line}\n`);
+      process.env.COOKIES_FILE_PATH = cookies;
+      try {
+        mockExecFileSuccess(JSON.stringify({ id: '76979871' }));
+        await fetchYtDlpJson(page);
+        expect(opened()).toEqual([expected]);
+      } finally {
+        delete process.env.COOKIES_FILE_PATH;
+        await unlink(cookies);
+      }
+    });
+
+    it('gives the caller the page of the video, not the player', async () => {
+      mockExecFileSuccess(JSON.stringify({ id: '76979871', title: 'T', webpage_url: player }));
+      await expect(fetchVideoInfo(page)).resolves.toMatchObject({ webpageUrl: page });
+    });
+
+    it('keeps the webpage_url of yt-dlp for an address that it did not change', async () => {
+      const canonical = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+      mockExecFileSuccess(JSON.stringify({ id: 'dQw4w9WgXcQ', webpage_url: canonical }));
+      await expect(fetchVideoInfo('https://youtu.be/dQw4w9WgXcQ')).resolves.toMatchObject({
+        webpageUrl: canonical,
+      });
+    });
+
+    it('stops a caption call at a login wall, so no fallback run follows', async () => {
+      mockExecFileFailure('ERROR: [Reddit] x: Account authentication is required. Use --cookies');
+      await expect(
+        downloadSubtitles('https://www.reddit.com/r/v/comments/x/y/', 'official', 'en')
+      ).rejects.toMatchObject({ name: 'YtDlpError', reason: 'login_required' });
+      expect(opened()).toHaveLength(1);
+    });
+  });
+
   describe('getYtDlpEnv and appendYtDlpEnvArgs', () => {
     afterEach(() => {
       delete process.env.YT_DLP_JS_RUNTIMES;
@@ -2323,6 +2406,30 @@ today to pay our respects to MCP, which
       ],
       ['ERROR: [Instagram] DQx: There is no video in this post', 'unavailable'],
       ['ERROR: [TikTok] 7300: Video not available, status code 10204', 'unavailable'],
+      // Login walls, texts of 2026-12 (#202). The first two matched nothing before.
+      [
+        'ERROR: [vimeo] 76979871: The web client only works when logged-in. Use --cookies, --cookies-from-browser',
+        'login_required',
+      ],
+      [
+        'ERROR: [Reddit] 6rrwyj: Account authentication is required. Use --cookies, --cookies-from-browser',
+        'login_required',
+      ],
+      [
+        'ERROR: [vimeo] 1: Cannot download embed-only video without embedding URL. Please call yt-dlp with the URL of the page that embeds this video.',
+        'login_required',
+      ],
+      [
+        'ERROR: [vimeo] 1084537: Unable to download webpage: HTTP Error 401: Unauthorized (caused by <HTTPError 401: Unauthorized>)',
+        'login_required',
+      ],
+      [
+        'ERROR: [vimeo] 148751763: Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)',
+        'unavailable',
+      ],
+      // The same statuses on another platform stay a fault of the server's request.
+      ['ERROR: [twitch] 1: Unable to download webpage: HTTP Error 401: Unauthorized', 'extractor'],
+      ['ERROR: [twitch] 1: Unable to download webpage: HTTP Error 404: Not Found', 'extractor'],
     ];
 
     it.each(cases)('should classify %s as %s', (stderr, expected) => {

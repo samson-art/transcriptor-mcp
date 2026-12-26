@@ -87,6 +87,7 @@ export type YtDlpFailureReason =
   | 'private'
   | 'age_restricted'
   | 'unavailable'
+  | 'login_required'
   | 'unknown';
 
 /**
@@ -101,12 +102,13 @@ export const YT_DLP_INFRA_REASONS: ReadonlySet<YtDlpFailureReason> = new Set<YtD
 ]);
 
 /**
- * Classes that say the video itself cannot be read by anyone: every other run for it fails the
+ * Classes that say this server cannot read the video at all: every other run for it fails the
  * same way, so a caller with a fallback stops instead (#117).
  */
 export const VIDEO_GONE_REASONS: ReadonlySet<YtDlpFailureReason> = new Set<YtDlpFailureReason>([
   'private',
   'unavailable',
+  'login_required',
 ]);
 
 /**
@@ -172,6 +174,8 @@ const YT_DLP_MESSAGES: Record<YtDlpFailureReason, string> = {
     'This video is age-restricted and this server cannot view it. Do not retry this request. On some platforms the title and description stay readable, on others the restriction covers the whole page.',
   unavailable:
     'The content at this URL is unavailable: it was removed or deleted, or the URL is wrong or points to a page this server cannot read (for example a channel, profile or search page where one video is expected). Do not retry the same URL; check the link.',
+  login_required:
+    'The platform shows this content only to signed-in users or only on selected sites, and this server is not signed in. Do not retry; other requests for this video will fail the same way.',
   unknown: UNKNOWN_FAILURE_MESSAGE,
 };
 
