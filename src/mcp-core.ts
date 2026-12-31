@@ -653,6 +653,10 @@ export type CreateMcpServerOptions = {
 
 export function createMcpServer(opts?: CreateMcpServerOptions) {
   const log = opts?.logger ?? createDefaultLogger();
+  // Some clients draw the widget on every call, so an operator can turn the widgets off.
+  const widgets = process.env.MCP_WIDGETS?.trim().toLowerCase() !== 'off';
+  const widgetMeta = (uri: string) =>
+    widgets ? { ui: { resourceUri: uri }, 'openai/outputTemplate': uri } : {};
   // ponytail: maxToolInputElements is not set (GHSA-46jr-4wx8-v453, #130). No tool input has an
   // array or a record, and Fastify refuses a body over 1 MiB. On 2026-11-27, a 1 MiB call used at
   // most 37 MB of heap for 86 ms, with or without the option. If a tool input gets an array or a
@@ -668,7 +672,7 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
         resources: { listChanged: false },
         prompts: { listChanged: false },
         // The 4 widget tools are MCP Apps.
-        extensions: { 'io.modelcontextprotocol/ui': {} },
+        ...(widgets && { extensions: { 'io.modelcontextprotocol/ui': {} } }),
       },
     }
   );
@@ -694,8 +698,7 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
         destructiveHint: false,
       },
       _meta: {
-        ui: { resourceUri: TRANSCRIPT_UI_URI },
-        'openai/outputTemplate': TRANSCRIPT_UI_URI,
+        ...widgetMeta(TRANSCRIPT_UI_URI),
         'openai/toolInvocation/invoking': 'Fetching transcript…',
         'openai/toolInvocation/invoked': 'Transcript ready',
       },
@@ -853,8 +856,7 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
         destructiveHint: false,
       },
       _meta: {
-        ui: { resourceUri: VIDEO_INFO_UI_URI },
-        'openai/outputTemplate': VIDEO_INFO_UI_URI,
+        ...widgetMeta(VIDEO_INFO_UI_URI),
         'openai/toolInvocation/invoking': 'Fetching video info…',
         'openai/toolInvocation/invoked': 'Video info ready',
       },
@@ -963,8 +965,7 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
         destructiveHint: false,
       },
       _meta: {
-        ui: { resourceUri: VIDEO_FRAME_UI_URI },
-        'openai/outputTemplate': VIDEO_FRAME_UI_URI,
+        ...widgetMeta(VIDEO_FRAME_UI_URI),
         'openai/toolInvocation/invoking': 'Capturing frame…',
         'openai/toolInvocation/invoked': 'Frame captured',
       },
@@ -1101,8 +1102,7 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
         destructiveHint: false,
       },
       _meta: {
-        ui: { resourceUri: SEARCH_UI_URI },
-        'openai/outputTemplate': SEARCH_UI_URI,
+        ...widgetMeta(SEARCH_UI_URI),
         'openai/toolInvocation/invoking': 'Searching videos…',
         'openai/toolInvocation/invoked': 'Videos found',
       },
@@ -1173,41 +1173,43 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
    * resources/read on `file.resourceUri`. ChatGPT answers that read itself, so the file never
    * reaches this server. Only the widget calls the tool: the model gets nothing from it.
    */
-  registerAppTool(
-    server,
-    TOOL_OPEN_SUBTITLE_FILE,
-    {
-      title: 'Open subtitle file',
-      description:
-        'Show a local .srt or .vtt file as timed, searchable subtitles. The ChatGPT desktop app calls this when the user opens such a file. Do not call it yourself: to get subtitles of a video, use get_raw_subtitles.',
-      inputSchema: {
-        file: z.object({
-          name: z.string().min(1),
-          resourceUri: z.string().min(1),
-        }),
+  if (widgets) {
+    registerAppTool(
+      server,
+      TOOL_OPEN_SUBTITLE_FILE,
+      {
+        title: 'Open subtitle file',
+        description:
+          'Show a local .srt or .vtt file as timed, searchable subtitles. The ChatGPT desktop app calls this when the user opens such a file. Do not call it yourself: to get subtitles of a video, use get_raw_subtitles.',
+        inputSchema: {
+          file: z.object({
+            name: z.string().min(1),
+            resourceUri: z.string().min(1),
+          }),
+        },
+        annotations: {
+          readOnlyHint: true,
+          idempotentHint: true,
+          openWorldHint: false,
+          destructiveHint: false,
+        },
+        // The ext-apps 2.0.4 config type has no `icons`, but registerAppTool hands the whole
+        // config to registerTool, which lists it. A spread skips the check for unknown keys.
+        ...{ icons: [{ src: SUBTITLE_FILE_ICON, mimeType: 'image/svg+xml', sizes: ['any'] }] },
+        _meta: {
+          ui: { resourceUri: SUBTITLE_FILE_UI_URI, visibility: ['app'] },
+          'openai/outputTemplate': SUBTITLE_FILE_UI_URI,
+          'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.srt', '.vtt'] }] },
+        },
       },
-      annotations: {
-        readOnlyHint: true,
-        idempotentHint: true,
-        openWorldHint: false,
-        destructiveHint: false,
-      },
-      // The ext-apps 2.0.4 config type has no `icons`, but registerAppTool hands the whole
-      // config to registerTool, which lists it. A spread skips the check for unknown keys.
-      ...{ icons: [{ src: SUBTITLE_FILE_ICON, mimeType: 'image/svg+xml', sizes: ['any'] }] },
-      _meta: {
-        ui: { resourceUri: SUBTITLE_FILE_UI_URI, visibility: ['app'] },
-        'openai/outputTemplate': SUBTITLE_FILE_UI_URI,
-        'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.srt', '.vtt'] }] },
-      },
-    },
-    // The log line reads only url, type and lang, so the file name and URI stay out of it.
-    // ChatGPT sends no widget mark in _meta, so these calls count as source=model.
-    async (args: { file: { name: string; resourceUri: string } }, ctx) =>
-      withToolErrorHandling(TOOL_OPEN_SUBTITLE_FILE, log, { args, ctx }, () =>
-        Promise.resolve({ content: [textContent('Showing the subtitle file.')] })
-      )
-  );
+      // The log line reads only url, type and lang, so the file name and URI stay out of it.
+      // ChatGPT sends no widget mark in _meta, so these calls count as source=model.
+      async (args: { file: { name: string; resourceUri: string } }, ctx) =>
+        withToolErrorHandling(TOOL_OPEN_SUBTITLE_FILE, log, { args, ctx }, () =>
+          Promise.resolve({ content: [textContent('Showing the subtitle file.')] })
+        )
+    );
+  }
 
   server.registerPrompt(
     'get_transcript_for_video',
@@ -1277,142 +1279,145 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
     }
   );
 
-  registerAppResource(
-    server,
-    'search-videos-ui',
-    SEARCH_UI_URI,
-    {
-      title: 'Search Videos UI',
-      description:
-        'Interactive carousel for YouTube search results with video details and subtitle search',
-      mimeType: RESOURCE_MIME_TYPE,
-    },
-    withResourceErrorHandling(log, SEARCH_UI_URI, async () => {
-      const html = await readCachedUiHtml('search.html');
-      return {
-        contents: [
-          {
-            uri: SEARCH_UI_URI,
-            mimeType: RESOURCE_MIME_TYPE,
-            text: html,
-            _meta: {
-              ...WIDGET_CSP_META,
-              'openai/widgetDescription':
-                'Interactive carousel for YouTube search results with video details and subtitle search',
+  if (widgets) {
+    registerAppResource(
+      server,
+      'search-videos-ui',
+      SEARCH_UI_URI,
+      {
+        title: 'Search Videos UI',
+        description:
+          'Interactive carousel for YouTube search results with video details and subtitle search',
+        mimeType: RESOURCE_MIME_TYPE,
+      },
+      withResourceErrorHandling(log, SEARCH_UI_URI, async () => {
+        const html = await readCachedUiHtml('search.html');
+        return {
+          contents: [
+            {
+              uri: SEARCH_UI_URI,
+              mimeType: RESOURCE_MIME_TYPE,
+              text: html,
+              _meta: {
+                ...WIDGET_CSP_META,
+                'openai/widgetDescription':
+                  'Interactive carousel for YouTube search results with video details and subtitle search',
+              },
             },
-          },
-        ],
-      };
-    })
-  );
+          ],
+        };
+      })
+    );
 
-  registerAppResource(
-    server,
-    'get-video-info-ui',
-    VIDEO_INFO_UI_URI,
-    {
-      title: 'Video Info UI',
-      description: 'Video card with metadata and description',
-      mimeType: RESOURCE_MIME_TYPE,
-    },
-    withResourceErrorHandling(log, VIDEO_INFO_UI_URI, async () => {
-      const html = await readCachedUiHtml('video-info.html');
-      return {
-        contents: [
-          {
-            uri: VIDEO_INFO_UI_URI,
-            mimeType: RESOURCE_MIME_TYPE,
-            text: html,
-            _meta: {
-              ...WIDGET_CSP_META,
-              'openai/widgetDescription': 'Video card with metadata and description',
+    registerAppResource(
+      server,
+      'get-video-info-ui',
+      VIDEO_INFO_UI_URI,
+      {
+        title: 'Video Info UI',
+        description: 'Video card with metadata and description',
+        mimeType: RESOURCE_MIME_TYPE,
+      },
+      withResourceErrorHandling(log, VIDEO_INFO_UI_URI, async () => {
+        const html = await readCachedUiHtml('video-info.html');
+        return {
+          contents: [
+            {
+              uri: VIDEO_INFO_UI_URI,
+              mimeType: RESOURCE_MIME_TYPE,
+              text: html,
+              _meta: {
+                ...WIDGET_CSP_META,
+                'openai/widgetDescription': 'Video card with metadata and description',
+              },
             },
-          },
-        ],
-      };
-    })
-  );
+          ],
+        };
+      })
+    );
 
-  registerAppResource(
-    server,
-    'get-transcript-ui',
-    TRANSCRIPT_UI_URI,
-    {
-      title: 'Transcript Reader UI',
-      description: 'Video card with searchable timed subtitles',
-      mimeType: RESOURCE_MIME_TYPE,
-    },
-    withResourceErrorHandling(log, TRANSCRIPT_UI_URI, async () => {
-      const html = await readCachedUiHtml('transcript.html');
-      return {
-        contents: [
-          {
-            uri: TRANSCRIPT_UI_URI,
-            mimeType: RESOURCE_MIME_TYPE,
-            text: html,
-            _meta: {
-              ...WIDGET_CSP_META,
-              'openai/widgetDescription': 'Video card with searchable timed subtitles',
+    registerAppResource(
+      server,
+      'get-transcript-ui',
+      TRANSCRIPT_UI_URI,
+      {
+        title: 'Transcript Reader UI',
+        description: 'Video card with searchable timed subtitles',
+        mimeType: RESOURCE_MIME_TYPE,
+      },
+      withResourceErrorHandling(log, TRANSCRIPT_UI_URI, async () => {
+        const html = await readCachedUiHtml('transcript.html');
+        return {
+          contents: [
+            {
+              uri: TRANSCRIPT_UI_URI,
+              mimeType: RESOURCE_MIME_TYPE,
+              text: html,
+              _meta: {
+                ...WIDGET_CSP_META,
+                'openai/widgetDescription': 'Video card with searchable timed subtitles',
+              },
             },
-          },
-        ],
-      };
-    })
-  );
+          ],
+        };
+      })
+    );
 
-  registerAppResource(
-    server,
-    'get-video-frame-ui',
-    VIDEO_FRAME_UI_URI,
-    {
-      title: 'Video Frame UI',
-      description: 'Captured video frame with timestamp controls',
-      mimeType: RESOURCE_MIME_TYPE,
-    },
-    withResourceErrorHandling(log, VIDEO_FRAME_UI_URI, async () => {
-      const html = await readCachedUiHtml('video-frame.html');
-      return {
-        contents: [
-          {
-            uri: VIDEO_FRAME_UI_URI,
-            mimeType: RESOURCE_MIME_TYPE,
-            text: html,
-            _meta: {
-              ...WIDGET_CSP_META,
-              'openai/widgetDescription': 'Captured video frame with timestamp controls',
+    registerAppResource(
+      server,
+      'get-video-frame-ui',
+      VIDEO_FRAME_UI_URI,
+      {
+        title: 'Video Frame UI',
+        description: 'Captured video frame with timestamp controls',
+        mimeType: RESOURCE_MIME_TYPE,
+      },
+      withResourceErrorHandling(log, VIDEO_FRAME_UI_URI, async () => {
+        const html = await readCachedUiHtml('video-frame.html');
+        return {
+          contents: [
+            {
+              uri: VIDEO_FRAME_UI_URI,
+              mimeType: RESOURCE_MIME_TYPE,
+              text: html,
+              _meta: {
+                ...WIDGET_CSP_META,
+                'openai/widgetDescription': 'Captured video frame with timestamp controls',
+              },
             },
-          },
-        ],
-      };
-    })
-  );
+          ],
+        };
+      })
+    );
 
-  registerAppResource(
-    server,
-    'open-subtitle-file-ui',
-    SUBTITLE_FILE_UI_URI,
-    {
-      title: 'Subtitle File UI',
-      description: 'Searchable timed subtitles of a local .srt or .vtt file',
-      mimeType: RESOURCE_MIME_TYPE,
-    },
-    withResourceErrorHandling(log, SUBTITLE_FILE_UI_URI, async () => {
-      const html = await readCachedUiHtml('subtitle-file.html');
-      return {
-        contents: [
-          {
-            uri: SUBTITLE_FILE_UI_URI,
-            mimeType: RESOURCE_MIME_TYPE,
-            text: html,
-            _meta: {
-              ...WIDGET_CSP_META,
-              'openai/widgetDescription': 'Searchable timed subtitles of a local .srt or .vtt file',
+    registerAppResource(
+      server,
+      'open-subtitle-file-ui',
+      SUBTITLE_FILE_UI_URI,
+      {
+        title: 'Subtitle File UI',
+        description: 'Searchable timed subtitles of a local .srt or .vtt file',
+        mimeType: RESOURCE_MIME_TYPE,
+      },
+      withResourceErrorHandling(log, SUBTITLE_FILE_UI_URI, async () => {
+        const html = await readCachedUiHtml('subtitle-file.html');
+        return {
+          contents: [
+            {
+              uri: SUBTITLE_FILE_UI_URI,
+              mimeType: RESOURCE_MIME_TYPE,
+              text: html,
+              _meta: {
+                ...WIDGET_CSP_META,
+                'openai/widgetDescription':
+                  'Searchable timed subtitles of a local .srt or .vtt file',
+              },
             },
-          },
-        ],
-      };
-    })
-  );
+          ],
+        };
+      })
+    );
+  }
 
   const INFO_URI = 'transcriptor://info';
   server.registerResource(
@@ -1449,22 +1454,24 @@ export function createMcpServer(opts?: CreateMcpServerOptions) {
                   description: 'Brief usage guide for tools',
                   uri: 'transcriptor://docs/usage',
                 },
-                searchVideosUi: {
-                  description: 'Interactive UI for search_videos results',
-                  uri: SEARCH_UI_URI,
-                },
-                transcriptUi: {
-                  description: 'Interactive UI for get_transcript results',
-                  uri: TRANSCRIPT_UI_URI,
-                },
-                videoInfoUi: {
-                  description: 'Interactive UI for get_video_info results',
-                  uri: VIDEO_INFO_UI_URI,
-                },
-                videoFrameUi: {
-                  description: 'Interactive UI for get_video_frame results',
-                  uri: VIDEO_FRAME_UI_URI,
-                },
+                ...(widgets && {
+                  searchVideosUi: {
+                    description: 'Interactive UI for search_videos results',
+                    uri: SEARCH_UI_URI,
+                  },
+                  transcriptUi: {
+                    description: 'Interactive UI for get_transcript results',
+                    uri: TRANSCRIPT_UI_URI,
+                  },
+                  videoInfoUi: {
+                    description: 'Interactive UI for get_video_info results',
+                    uri: VIDEO_INFO_UI_URI,
+                  },
+                  videoFrameUi: {
+                    description: 'Interactive UI for get_video_frame results',
+                    uri: VIDEO_FRAME_UI_URI,
+                  },
+                }),
               },
               tools: [
                 'get_transcript',

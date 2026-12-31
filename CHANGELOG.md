@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The new variable `MCP_WIDGETS` turns the widgets off with the value `off` (#207). Some clients that support MCP Apps show a widget on each tool call. With `off`, the server does not advertise MCP Apps, the tools have no link to a widget, and the server does not list the widget resources. `open_subtitle_file` is not listed either, because it only opens a widget. The other tools give the same data as before. Without the variable, nothing changes.
+
 ## [1.6.1] - 2026-12-25
 
 ### Fixed
