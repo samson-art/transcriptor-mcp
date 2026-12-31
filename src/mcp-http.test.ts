@@ -901,6 +901,70 @@ describe('open_subtitle_file', () => {
   });
 });
 
+// Some clients draw a widget on every tool call, and an operator can turn that off.
+describe('MCP_WIDGETS=off', () => {
+  beforeEach(() => {
+    process.env.MCP_WIDGETS = 'off';
+  });
+
+  afterEach(() => {
+    delete process.env.MCP_WIDGETS;
+  });
+
+  it('advertises no MCP Apps extension in either protocol era', async () => {
+    const initialize = await readMcpBody(await postMcp(initializeBody(70)));
+    const discover = await readMcpBody(
+      await postMcp(modernBody(71, 'server/discover'), modernHeaders('server/discover'))
+    );
+
+    for (const body of [initialize, discover]) {
+      expect(body.result?.capabilities).toEqual({
+        tools: { listChanged: false },
+        resources: { listChanged: false },
+        prompts: { listChanged: false },
+      });
+    }
+  });
+
+  it('lists the stored contract without widget links and without open_subtitle_file', async () => {
+    const body = await readMcpBody(await postMcp({ jsonrpc: '2.0', id: 72, method: 'tools/list' }));
+    const contract: Array<{ name: string; _meta?: Record<string, unknown> }> = JSON.parse(
+      readFileSync(join(process.cwd(), 'src', 'mcp-tools-contract.json'), 'utf8')
+    );
+    const expected = contract.filter((tool) => tool.name !== 'open_subtitle_file');
+    for (const { _meta } of expected) {
+      delete _meta?.ui;
+      delete _meta?.['openai/outputTemplate'];
+    }
+
+    expect(expected).toHaveLength(8);
+    expect(body.result?.tools).toEqual(expected);
+  });
+
+  it('lists no widget resource, and no resource links to one', async () => {
+    const list = await readMcpBody(
+      await postMcp({ jsonrpc: '2.0', id: 73, method: 'resources/list' })
+    );
+    const uris = (list.result?.resources ?? []).map((r: { uri: string }) => r.uri);
+    const info = await readMcpBody(
+      await postMcp({
+        jsonrpc: '2.0',
+        id: 74,
+        method: 'resources/read',
+        params: { uri: 'transcriptor://info' },
+      })
+    );
+
+    expect(uris).toEqual([
+      'transcriptor://info',
+      'transcriptor://docs/supported-platforms',
+      'transcriptor://docs/usage',
+    ]);
+    expect(info.result?.contents?.[0]?.text).toContain('transcriptor://docs/usage');
+    expect(info.result?.contents?.[0]?.text).not.toContain('ui://');
+  });
+});
+
 describe('MCP 2026-07-28 (#85)', () => {
   afterEach(() => {
     jest.restoreAllMocks();
